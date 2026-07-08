@@ -831,6 +831,8 @@ function ActiveWorkout({ day, onFinish, onCancel, onPause }: { day: WorkoutDay; 
   const [newExMuscle, setNewExMuscle] = useState<MuscleGroup>('Chest');
   const [newExCategory, setNewExCategory] = useState<string>('Dumbbell');
   const [newExGrip, setNewExGrip] = useState<GripType>('Any');
+  const [newExIsUnilateral, setNewExIsUnilateral] = useState(false);
+  const [newExStrongerSide, setNewExStrongerSide] = useState<'left' | 'right'>('left');
 
   const MUSCLE_OPTIONS: MuscleGroup[] = ['Chest', 'Upper Chest', 'Lats', 'Upper Back', 'Lower Back', 'Traps', 'Front Delts', 'Lateral Delts', 'Rear Delts', 'Serratus', 'Biceps', 'Triceps', 'Forearms', 'Quads', 'Hamstrings', 'Glutes', 'Calves', 'Abs', 'Obliques', 'Adductors'];
   const CATEGORY_OPTIONS = ['Barbell', 'Dumbbell', 'Machine', 'Cable', 'Bodyweight', 'Smith Machine', 'Plyometrics'];
@@ -914,18 +916,48 @@ function ActiveWorkout({ day, onFinish, onCancel, onPause }: { day: WorkoutDay; 
       const lastEx = lastSessionWithEx?.exercises.find(e => e.exerciseId === ex.exerciseId);
       const lastSets = lastEx?.loggedSets || [];
 
+      if (ex.isUnilateral && ex.testState === 'testing') {
+        return {
+          exerciseId: ex.exerciseId,
+          plannedSets: 2,
+          plannedReps: ex.reps,
+          loggedSets: [
+            {
+              reps: ex.reps,
+              weightKg: ex.weakerWeightKg || ex.weightKg || 0,
+              completed: false,
+              isWarmup: false,
+              side: 'left'
+            },
+            {
+              reps: ex.reps,
+              weightKg: ex.weakerWeightKg || ex.weightKg || 0,
+              completed: false,
+              isWarmup: false,
+              side: 'right'
+            }
+          ]
+        } as LoggedExercise;
+      }
+
+      const defaultWeight = ex.weightKg || 0;
+      const weakerSide = (ex.isUnilateral && ex.testState === 'done' && ex.strongerSide)
+        ? (ex.strongerSide === 'right' ? 'left' : 'right')
+        : undefined;
       return {
         exerciseId: ex.exerciseId,
         plannedSets: ex.sets,
         plannedReps: ex.reps,
         loggedSets: Array.from({ length: ex.sets }, (_, si) => {
           const lastSet = lastSets[si] || lastSets[lastSets.length - 1];
+          const weightToUse = (ex.isUnilateral && ex.testState === 'done' && ex.weakerWeightKg != null) ? ex.weakerWeightKg : (lastSet ? lastSet.weightKg : defaultWeight);
 
           return {
             reps: lastSet ? lastSet.reps : ex.reps,
-            weightKg: lastSet ? lastSet.weightKg : (ex.weightKg ?? 0),
+            weightKg: weightToUse,
             completed: false,
-            isWarmup: lastSet ? lastSet.isWarmup : false
+            isWarmup: lastSet ? lastSet.isWarmup : false,
+            side: weakerSide
           };
         })
       } as LoggedExercise;
@@ -946,15 +978,20 @@ function ActiveWorkout({ day, onFinish, onCancel, onPause }: { day: WorkoutDay; 
     const def = allExercises.find(e => e.id === exId);
     if (!def) return;
     const isC = def.category.includes('Cardio');
+    const routineEx = day.exercises.find(e => e.exerciseId === exId);
+    const weakerSide = (routineEx?.isUnilateral && routineEx.testState === 'done' && routineEx.strongerSide)
+      ? (routineEx.strongerSide === 'right' ? 'left' : 'right')
+      : undefined;
     const newEx: LoggedExercise = {
       exerciseId: exId,
       plannedSets: isC ? 1 : 3,
       plannedReps: isC ? 5 : 10,
       loggedSets: Array.from({ length: isC ? 1 : 3 }, () => ({
         reps: isC ? 5 : 10,
-        weightKg: isC ? 1800 : 0,
+        weightKg: isC ? 1800 : (routineEx?.isUnilateral && routineEx.testState === 'done' && routineEx.weakerWeightKg != null) ? routineEx.weakerWeightKg : 0,
         completed: false,
-        isWarmup: false
+        isWarmup: false,
+        side: weakerSide
       }))
     };
     setExercises([...exercises, newEx]);
@@ -977,7 +1014,8 @@ function ActiveWorkout({ day, onFinish, onCancel, onPause }: { day: WorkoutDay; 
           reps: lastSet ? lastSet.reps : 10,
           weightKg: lastSet ? lastSet.weightKg : 0,
           completed: false,
-          isWarmup: false
+          isWarmup: false,
+          side: lastSet?.side
         }]
       };
     }));
@@ -1201,6 +1239,42 @@ function ActiveWorkout({ day, onFinish, onCancel, onPause }: { day: WorkoutDay; 
         });
         setTimeout(() => setLatestPR(null), 4000);
       }
+
+      // Unilateral test completion logic
+      const testEx = updated[exIdx];
+      if (routineEx?.isUnilateral && routineEx.testState === 'testing' && testEx.loggedSets.length === 2) {
+        const leftSet = testEx.loggedSets.find(s => s.side === 'left');
+        const rightSet = testEx.loggedSets.find(s => s.side === 'right');
+        if (leftSet?.completed && rightSet?.completed && leftSet.weightKg === rightSet.weightKg) {
+          const weakerReps = leftSet.reps <= rightSet.reps ? leftSet.reps : rightSet.reps;
+          const weakerSide: 'left' | 'right' = leftSet.reps <= rightSet.reps ? 'left' : 'right';
+          const weakerWeight = leftSet.weightKg;
+
+          updateExerciseInDay(day.id, routineEx.id, {
+            testState: 'done',
+            weakerWeightKg: weakerWeight,
+            weakerReps: weakerReps,
+            strongerSide: weakerSide === 'left' ? 'right' : 'left'
+          });
+
+          setLatestPR({
+            exercise: def ? getExerciseName(def, language) : '',
+            type: language === 'es'
+              ? weakerSide === 'left'
+                ? `Prueba completada: Izquierdo más débil (${leftSet.reps} reps vs ${rightSet.reps} reps)`
+                : `Prueba completada: Derecho más débil (${rightSet.reps} reps vs ${leftSet.reps} reps)`
+              : weakerSide === 'left'
+                ? `Test done: Left weaker (${leftSet.reps} reps vs ${rightSet.reps} reps)`
+                : `Test done: Right weaker (${rightSet.reps} reps vs ${leftSet.reps} reps)`
+          });
+           setTimeout(() => setLatestPR(null), 6000);
+        }
+      }
+    } else if (field === 'completed' && value === false) {
+      setIsResting(false);
+      setRestTime(0);
+      setActiveRestRoutineExId(null);
+      setRestTargetSecs(0);
     }
   }, [exercises, checkSetPR, allExercises, language, thresholds, updateExercisesByExerciseId, customExercises, speedUnit, day.exercises]);
 
@@ -1416,10 +1490,11 @@ function ActiveWorkout({ day, onFinish, onCancel, onPause }: { day: WorkoutDay; 
       </div>
 
       <div className="container mx-auto px-2 sm:px-4 py-6 max-w-3xl flex-1 space-y-4">
-        {exercises.map((ex, exIdx) => {
-          const def = allExercises.find(e => e.id === ex.exerciseId);
-          const allDone = ex.loggedSets.every(s => s.completed);
-          const isCardio = def?.category.includes('Cardio');
+         {exercises.map((ex, exIdx) => {
+           const def = allExercises.find(e => e.id === ex.exerciseId);
+           const routineEx = day.exercises.find(e => e.exerciseId === ex.exerciseId);
+           const allDone = ex.loggedSets.every(s => s.completed);
+           const isCardio = def?.category.includes('Cardio');
           return (
             <Card key={ex.exerciseId + exIdx} className={`bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 transition-all ${allDone ? 'border-emerald-500/50 dark:border-emerald-500/30' : ''}`}>
               <CardHeader className="pb-2 pt-4 px-2 sm:px-6">
@@ -1434,27 +1509,140 @@ function ActiveWorkout({ day, onFinish, onCancel, onPause }: { day: WorkoutDay; 
                       >
                         <TrendingUp className="w-4 h-4" />
                       </button>
-                      {(() => {
-                        const routineEx = day.exercises.find(e => e.exerciseId === ex.exerciseId);
-                        return routineEx ? (
-                          <div className="flex items-center ml-2 bg-zinc-100 dark:bg-zinc-800 rounded px-1" onClick={(e) => e.stopPropagation()}>
-                            <Clock className="w-3 h-3 text-zinc-400 mr-1" />
-                            <button
-                              onClick={(e) => { e.stopPropagation(); handleRestSecsChange(routineEx.id, -15); }}
-                              className="px-1 text-zinc-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 rounded font-bold"
-                            >-</button>
-                            <span className="text-[10px] text-zinc-400 font-mono w-6 text-center">
-                              {routineEx.restSecs}s
-                            </span>
-                            <button
-                              onClick={(e) => { e.stopPropagation(); handleRestSecsChange(routineEx.id, 15); }}
-                              className="px-1 text-zinc-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 rounded font-bold"
-                            >+</button>
-                          </div>
-                        ) : null;
-                      })()}
-                    </CardTitle>
+                         {(() => {
+                           return routineEx ? (
+                             <div className="flex items-center ml-2 bg-zinc-100 dark:bg-zinc-800 rounded px-1" onClick={(e) => e.stopPropagation()}>
+                               <Clock className="w-3 h-3 text-zinc-400 mr-1" />
+                               <button
+                                 onClick={(e) => { e.stopPropagation(); handleRestSecsChange(routineEx.id, -15); }}
+                                 className="px-1 text-zinc-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 rounded font-bold"
+                               >-</button>
+                               <span className="text-[10px] text-zinc-400 font-mono w-6 text-center">
+                                 {routineEx.restSecs}s
+                               </span>
+                               <button
+                                 onClick={(e) => { e.stopPropagation(); handleRestSecsChange(routineEx.id, 15); }}
+                                 className="px-1 text-zinc-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 rounded font-bold"
+                               >+</button>
+                             </div>
+                           ) : null;
+                         })()}
+                         {(() => {
+                           const isUni = routineEx?.isUnilateral ?? def?.isUnilateral ?? false;
+                           const strongerSide = routineEx?.strongerSide ?? def?.strongerSide ?? 'left';
+                           return (
+                             <div className="flex items-center ml-2 gap-0.5" onClick={(e) => e.stopPropagation()}>
+                                <span className="text-[9px] font-bold text-zinc-400 uppercase tracking-tighter mr-0.5">
+                                  {language === 'es' ? 'Unilateral' : 'Unilateral'}
+                                </span>
+                               <button
+                                 onClick={() => updateExerciseInDay(day.id, routineEx?.id || ex.exerciseId, { isUnilateral: false })}
+                                 className={`px-1.5 py-0.5 rounded text-[9px] font-bold border transition-all ${!isUni ? 'bg-zinc-900 dark:bg-zinc-50 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-50' : 'bg-white dark:bg-zinc-950 text-zinc-500 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800'}`}
+                               >
+                                 {language === 'es' ? 'No' : 'No'}
+                               </button>
+                               <button
+                                 onClick={() => updateExerciseInDay(day.id, routineEx?.id || ex.exerciseId, { isUnilateral: true, strongerSide })}
+                                 className={`px-1.5 py-0.5 rounded text-[9px] font-bold border transition-all ${isUni ? 'bg-emerald-500 text-white border-emerald-500' : 'bg-white dark:bg-zinc-950 text-zinc-500 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800'}`}
+                               >
+                                 {language === 'es' ? 'Sí' : 'Yes'}
+                               </button>
+                               {isUni && (
+                                 <>
+                                   <button
+                                     onClick={() => updateExerciseInDay(day.id, routineEx?.id || ex.exerciseId, { strongerSide: 'left' })}
+                                     className={`px-1 py-0.5 rounded text-[8px] font-bold border transition-all ${strongerSide === 'left' ? 'bg-blue-500 text-white border-blue-500' : 'bg-white dark:bg-zinc-950 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800'}`}
+                                   >
+                                     {t.uni_left_stronger_short}
+                                   </button>
+                                   <button
+                                     onClick={() => updateExerciseInDay(day.id, routineEx?.id || ex.exerciseId, { strongerSide: 'right' })}
+                                     className={`px-1 py-0.5 rounded text-[8px] font-bold border transition-all ${strongerSide === 'right' ? 'bg-blue-500 text-white border-blue-500' : 'bg-white dark:bg-zinc-950 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800'}`}
+                                   >
+                                     {t.uni_right_stronger_short}
+                                   </button>
+                                 </>
+                               )}
+                             </div>
+                           );
+                         })()}
+                       </CardTitle>
                     <p className="text-sm text-zinc-500 mt-0.5">{def ? getMuscleLabel(def.primaryMuscle, language) : ''} · {def?.grip ?? ''}</p>
+                    {(() => {
+                      if (!routineEx?.isUnilateral) return null;
+                      return (
+                        <div className="flex flex-wrap items-center gap-2 mt-2">
+                          {routineEx.testState === 'none' && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => updateExerciseInDay(day.id, routineEx.id, { testState: 'testing' })}
+                              className="h-7 text-[10px] font-bold border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/20"
+                            >
+                              {t.uni_start_test}
+                            </Button>
+                          )}
+                          {routineEx.testState === 'testing' && (
+                            <>
+                              <span className="text-[9px] font-bold text-amber-600 dark:text-amber-400 uppercase tracking-tighter">
+                                {t.uni_test_mode}
+                              </span>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                  const leftSet = ex.loggedSets.find(s => s.side === 'left');
+                                  const rightSet = ex.loggedSets.find(s => s.side === 'right');
+                                  if (leftSet?.completed && rightSet?.completed && leftSet.weightKg === rightSet.weightKg) {
+                                    const weakerReps = leftSet.reps <= rightSet.reps ? leftSet.reps : rightSet.reps;
+                                    const weakerSide: 'left' | 'right' = leftSet.reps <= rightSet.reps ? 'left' : 'right';
+                                    const weakerWeight = leftSet.weightKg;
+                                    updateExerciseInDay(day.id, routineEx.id, {
+                                      testState: 'done',
+                                      weakerWeightKg: weakerWeight,
+                                      weakerReps: weakerReps,
+                                      strongerSide: weakerSide === 'left' ? 'right' : 'left'
+                                    });
+                                    setExercises(prev => prev.map(e => e.exerciseId === routineEx.exerciseId ? {
+                                      ...e,
+                                      loggedSets: e.loggedSets.map(s => ({ ...s, weightKg: weakerWeight }))
+                                    } : e));
+                                  }
+                                }}
+                                className="h-7 text-[10px] font-bold border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/20"
+                              >
+                                {t.uni_finish_test}
+                              </Button>
+                            </>
+                          )}
+                          {routineEx.testState === 'done' && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => updateExerciseInDay(day.id, routineEx.id, { testState: 'testing', weakerWeightKg: undefined, weakerReps: undefined })}
+                              className="h-7 text-[10px] font-bold border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800"
+                            >
+                              {language === 'es' ? 'Nueva Prueba' : 'New Test'}
+                            </Button>
+                          )}
+                          {(routineEx.testState === 'done' || routineEx.testState === 'testing') && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => updateExerciseInDay(day.id, routineEx.id, { testState: 'none', sidesCompensated: true, weakerWeightKg: undefined })}
+                              className="h-7 text-[10px] font-bold border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-900/20"
+                            >
+                              {t.uni_mark_compensated}
+                            </Button>
+                          )}
+                          {routineEx.sidesCompensated && routineEx.testState === 'none' && (
+                            <span className="text-[9px] font-bold text-emerald-600 dark:text-emerald-400">
+                              {t.uni_compensated}
+                            </span>
+                          )}
+                        </div>
+                        );
+                      })()}
                   </div>
                   <div className="flex items-center gap-1">
                     {/* Reorder controls */}
@@ -1523,7 +1711,7 @@ function ActiveWorkout({ day, onFinish, onCancel, onPause }: { day: WorkoutDay; 
               )}
 
               <CardContent className="px-2 sm:px-6 pb-4">
-                <div className="grid grid-cols-[1.25rem_1.5rem_1fr_1fr_2rem_2rem] sm:grid-cols-[2rem_2.5rem_1fr_1fr_2.5rem_2.5rem] gap-1 sm:gap-2 mb-2 text-[10px] text-zinc-400 uppercase font-bold tracking-wider px-1">
+                <div className="grid grid-cols-[2rem_1.5rem_1fr_1fr_2rem_2rem] sm:grid-cols-[2.5rem_2rem_1fr_1fr_2.5rem_2.5rem] gap-1 sm:gap-2 mb-2 text-[10px] text-zinc-400 uppercase font-bold tracking-wider px-1">
                   <span>#</span>
                   <span className="text-center">{language === 'es' ? 'APROX' : 'WARM'}</span>
                   <span className="text-center">{isCardio ? distanceUnit.toUpperCase() : t.build_reps}</span>
@@ -1535,8 +1723,15 @@ function ActiveWorkout({ day, onFinish, onCancel, onPause }: { day: WorkoutDay; 
                   {ex.loggedSets.map((s, si) => {
                     const warmupWarning = getWarmupValidation(exIdx, si);
                     return (
-                      <div key={si} className={`grid grid-cols-[1.25rem_1.5rem_1fr_1fr_2rem_2rem] sm:grid-cols-[2rem_2.5rem_1fr_1fr_2.5rem_2.5rem] gap-1 sm:gap-2 items-center rounded-lg px-1 py-1 transition-colors relative ${s.completed ? 'bg-emerald-50 dark:bg-emerald-500/10' : 'bg-zinc-50 dark:bg-zinc-800/50'} ${s.isWarmup ? 'border-l-2 border-amber-500/50' : ''}`}>
-                        <span className="text-sm font-medium text-zinc-500">{si + 1}</span>
+                      <div key={si} className={`grid grid-cols-[2rem_1.5rem_1fr_1fr_2rem_2rem] sm:grid-cols-[2.5rem_2rem_1fr_1fr_2.5rem_2.5rem] gap-1 sm:gap-2 items-center rounded-lg px-1 py-1 transition-colors relative ${s.completed ? 'bg-emerald-50 dark:bg-emerald-500/10' : 'bg-zinc-50 dark:bg-zinc-800/50'} ${s.isWarmup ? 'border-l-2 border-amber-500/50' : ''}`}>
+                        <div className="flex flex-col items-center">
+                          <span className="text-sm font-medium text-zinc-500">{si + 1}</span>
+                          {routineEx?.isUnilateral && s.side && (
+                            <span className={`text-[8px] font-bold uppercase ${s.side === 'left' ? 'text-blue-500' : 'text-pink-500'}`}>
+                              {s.side === 'left' ? t.uni_test_left : t.uni_test_right}
+                            </span>
+                          )}
+                        </div>
 
                         <div className="flex flex-col items-center justify-center relative">
                           <button
@@ -1699,18 +1894,57 @@ function ActiveWorkout({ day, onFinish, onCancel, onPause }: { day: WorkoutDay; 
                       ))}
                     </select>
                   </div>
-                  <div className="grid gap-1.5">
-                    <Label className="text-xs font-bold text-zinc-500 uppercase">Grip</Label>
-                    <select
-                      value={newExGrip}
-                      onChange={e => setNewExGrip(e.target.value as GripType)}
-                      className="flex h-10 w-full rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-3 py-2 text-sm"
-                    >
-                      {GRIP_OPTIONS.map(g => (
-                        <option key={g} value={g}>{g}</option>
-                      ))}
-                    </select>
-                  </div>
+                   <div className="grid gap-1.5">
+                     <Label className="text-xs font-bold text-zinc-500 uppercase">Grip</Label>
+                     <select
+                       value={newExGrip}
+                       onChange={e => setNewExGrip(e.target.value as GripType)}
+                       className="flex h-10 w-full rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-3 py-2 text-sm"
+                     >
+                       {GRIP_OPTIONS.map(g => (
+                         <option key={g} value={g}>{g}</option>
+                       ))}
+                     </select>
+                   </div>
+                   <div className="grid gap-1.5">
+                     <Label className="text-xs font-bold text-zinc-500 uppercase">{language === 'es' ? 'Unilateral' : 'Unilateral'}</Label>
+                     <div className="flex items-center gap-2">
+                       <div className="flex items-center gap-1">
+                         <button
+                           type="button"
+                           onClick={() => setNewExIsUnilateral(false)}
+                           className={`px-2 py-1 rounded text-[10px] font-bold border transition-all ${!newExIsUnilateral ? 'bg-zinc-900 dark:bg-zinc-50 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-50' : 'bg-white dark:bg-zinc-950 text-zinc-500 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800'}`}
+                         >
+                           {language === 'es' ? 'No' : 'No'}
+                         </button>
+                         <button
+                           type="button"
+                           onClick={() => setNewExIsUnilateral(true)}
+                           className={`px-2 py-1 rounded text-[10px] font-bold border transition-all ${newExIsUnilateral ? 'bg-emerald-500 text-white border-emerald-500' : 'bg-white dark:bg-zinc-950 text-zinc-500 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800'}`}
+                         >
+                           {language === 'es' ? 'Sí' : 'Yes'}
+                         </button>
+                       </div>
+                       {newExIsUnilateral && (
+                         <div className="flex items-center gap-1">
+                           <button
+                             type="button"
+                             onClick={() => setNewExStrongerSide('left')}
+                             className={`px-1.5 py-0.5 rounded text-[9px] font-bold border transition-all ${newExStrongerSide === 'left' ? 'bg-blue-500 text-white border-blue-500' : 'bg-white dark:bg-zinc-950 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800'}`}
+                           >
+                             {t.uni_left_stronger_short}
+                           </button>
+                           <button
+                             type="button"
+                             onClick={() => setNewExStrongerSide('right')}
+                             className={`px-1.5 py-0.5 rounded text-[9px] font-bold border transition-all ${newExStrongerSide === 'right' ? 'bg-blue-500 text-white border-blue-500' : 'bg-white dark:bg-zinc-950 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800'}`}
+                           >
+                             {t.uni_right_stronger_short}
+                           </button>
+                         </div>
+                       )}
+                     </div>
+                   </div>
                 </div>
               </div>
               <DialogFooter className="flex flex-col sm:flex-row gap-2">
@@ -1725,14 +1959,17 @@ function ActiveWorkout({ day, onFinish, onCancel, onPause }: { day: WorkoutDay; 
                   disabled={!newExName.trim()}
                   onClick={() => {
                     const id = `custom_${Date.now()}`;
+                    const name = newExName.trim();
                     addCustomExercise({
                       id,
-                      name: newExName.trim(),
+                      name: { en: name, es: name },
                       primaryMuscle: newExMuscle,
                       secondaryMuscles: [],
                       category: newExCategory as ExerciseDef['category'],
                       grip: newExGrip,
-                      estimatedDurationPerSetSecs: 45
+                      estimatedDurationPerSetSecs: 45,
+                      isUnilateral: newExIsUnilateral,
+                      strongerSide: newExIsUnilateral ? newExStrongerSide : undefined,
                     });
                     // Add to current session immediately
                     const newEx: LoggedExercise = {

@@ -120,6 +120,22 @@ export const translations = {
     tracker_score_low: "Tough day. Rest up and come back stronger.",
     tracker_done: "Done",
 
+    // Unilateral exercises
+    uni_label: "Unilateral",
+    uni_left_stronger: "Left stronger",
+    uni_right_stronger: "Right stronger",
+    uni_left_stronger_short: "L > R",
+    uni_right_stronger_short: "R > L",
+    uni_start_test: "Start Test Series",
+    uni_finish_test: "Finish & Record Weaker Side",
+    uni_mark_compensated: "Mark as Compensated",
+    uni_test_mode: "Test Mode",
+    uni_weaker_side: "Weaker Side",
+    uni_test_left: "Left Side",
+    uni_test_right: "Right Side",
+    uni_compensated: "Sides compensated",
+    uni_use_weaker_weight: "Using weaker side weight",
+
     // Onboarding
     ob_step_of: "of",
     ob_welcome_title: "Welcome to LiftLab",
@@ -388,6 +404,22 @@ export const translations = {
     settings_unit_distance: "Unidad de Distancia",
     settings_unit_distance_km: "Kilómetros (km)",
     settings_unit_distance_mi: "Millas (mi)",
+
+    // Unilateral exercises
+    uni_label: "Unilateral",
+    uni_left_stronger: "Izquierdo más fuerte",
+    uni_right_stronger: "Derecho más fuerte",
+    uni_left_stronger_short: "I > D",
+    uni_right_stronger_short: "D > I",
+    uni_start_test: "Iniciar Serie de Prueba",
+    uni_finish_test: "Finalizar y Registrar Lado Débil",
+    uni_mark_compensated: "Marcar como Compensado",
+    uni_test_mode: "Modo Prueba",
+    uni_weaker_side: "Lado Débil",
+    uni_test_left: "Lado Izquierdo",
+    uni_test_right: "Lado Derecho",
+    uni_compensated: "Lados compensados",
+    uni_use_weaker_weight: "Usando peso del lado débil",
   }
 };
 

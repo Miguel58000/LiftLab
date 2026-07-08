@@ -18,11 +18,18 @@ export interface ExerciseDef {
   category: 'Barbell' | 'Dumbbell' | 'Machine' | 'Cable' | 'Bodyweight' | 'Smith Machine' | 'Cardio' | 'Soft Cardio' | 'Intense Cardio' | 'Plyometrics';
   grip: GripType;
   estimatedDurationPerSetSecs: number;
+  isUnilateral?: boolean;
+  strongerSide?: 'left' | 'right';
 }
 
 export function getExerciseName(ex: ExerciseDef, lang: 'en' | 'es'): string {
   if (typeof ex.name === 'string') return ex.name;
   return ex.name[lang] || ex.name['en'];
+}
+
+export function ensureBilingualName(name: string | Record<'en' | 'es', string>): Record<'en' | 'es', string> {
+  if (typeof name === 'object') return name;
+  return { en: name, es: name };
 }
 
 export const EXERCISE_DATABASE: ExerciseDef[] = [

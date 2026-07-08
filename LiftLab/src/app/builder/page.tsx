@@ -112,6 +112,8 @@ export default function BuilderPage() {
   const [customExCategory, setCustomExCategory] = useState<string>("Dumbbell");
   const [customExGrip, setCustomExGrip] = useState<GripType>("Any");
   const [customExSecondary, setCustomExSecondary] = useState<MuscleGroup[]>([]);
+  const [customExIsUnilateral, setCustomExIsUnilateral] = useState(false);
+  const [customExStrongerSide, setCustomExStrongerSide] = useState<'left' | 'right'>('left');
 
   const [editingExId, setEditingExId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState("");
@@ -200,17 +202,22 @@ export default function BuilderPage() {
 
   const handleAddCustomExercise = () => {
     if (customExName.trim()) {
+      const name = customExName.trim();
       addCustomExercise({
         id: `custom_${Date.now()}`,
-        name: customExName.trim(),
+        name: { en: name, es: name },
         primaryMuscle: customExMuscle,
         secondaryMuscles: customExSecondary,
         category: customExCategory as ExerciseDef["category"],
         grip: customExGrip,
-        estimatedDurationPerSetSecs: 45
+        estimatedDurationPerSetSecs: 45,
+        isUnilateral: customExIsUnilateral,
+        strongerSide: customExIsUnilateral ? customExStrongerSide : undefined,
       });
       setCustomExName("");
       setCustomExSecondary([]);
+      setCustomExIsUnilateral(false);
+      setCustomExStrongerSide('left');
       setIsDialogOpen(false);
     }
   };
@@ -240,7 +247,10 @@ export default function BuilderPage() {
     if (isCustom && def) {
       // Editar la definición del ejercicio personalizado directamente
       const defUpdates: Partial<Pick<import('@/lib/exercises').ExerciseDef, 'name' | 'primaryMuscle' | 'secondaryMuscles' | 'category'>> = {};
-      if (newName && newName !== def.name) defUpdates.name = newName;
+      const currentName = typeof def.name === 'string' ? def.name : getExerciseName(def, language);
+      if (newName && newName !== currentName) {
+        defUpdates.name = { en: newName, es: newName };
+      }
       if (newPrimary && newPrimary !== def.primaryMuscle) defUpdates.primaryMuscle = newPrimary;
       if (JSON.stringify([...newSecondaries].sort()) !== JSON.stringify([...def.secondaryMuscles].sort()))
         defUpdates.secondaryMuscles = newSecondaries;
@@ -598,8 +608,47 @@ export default function BuilderPage() {
                                 {allMuscles.map((m: MuscleGroup) => (
                                   <option key={m} value={m}>{getMuscleLabel(m, language)}</option>
                                 ))}
-                              </select>
-                            </div>
+                           </select>
+                         </div>
+                         <div className="grid gap-2">
+                           <Label>{language === 'es' ? 'Unilateral' : 'Unilateral'}</Label>
+                           <div className="flex items-center gap-2">
+                             <div className="flex items-center gap-1">
+                               <button
+                                 type="button"
+                                 onClick={() => setCustomExIsUnilateral(false)}
+                                 className={`px-2 py-1 rounded text-[10px] font-bold border transition-all ${!customExIsUnilateral ? 'bg-zinc-900 dark:bg-zinc-50 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-50' : 'bg-white dark:bg-zinc-950 text-zinc-500 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800'}`}
+                               >
+                                 {language === 'es' ? 'No' : 'No'}
+                               </button>
+                               <button
+                                 type="button"
+                                 onClick={() => setCustomExIsUnilateral(true)}
+                                 className={`px-2 py-1 rounded text-[10px] font-bold border transition-all ${customExIsUnilateral ? 'bg-emerald-500 text-white border-emerald-500' : 'bg-white dark:bg-zinc-950 text-zinc-500 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800'}`}
+                               >
+                                 {language === 'es' ? 'Sí' : 'Yes'}
+                               </button>
+                             </div>
+                             {customExIsUnilateral && (
+                               <div className="flex items-center gap-1">
+                                 <button
+                                   type="button"
+                                   onClick={() => setCustomExStrongerSide('left')}
+                                   className={`px-1.5 py-0.5 rounded text-[9px] font-bold border transition-all ${customExStrongerSide === 'left' ? 'bg-blue-500 text-white border-blue-500' : 'bg-white dark:bg-zinc-950 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800'}`}
+                                 >
+                                   {t.uni_left_stronger_short}
+                                 </button>
+                                 <button
+                                   type="button"
+                                   onClick={() => setCustomExStrongerSide('right')}
+                                   className={`px-1.5 py-0.5 rounded text-[9px] font-bold border transition-all ${customExStrongerSide === 'right' ? 'bg-blue-500 text-white border-blue-500' : 'bg-white dark:bg-zinc-950 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800'}`}
+                                 >
+                                   {t.uni_right_stronger_short}
+                                 </button>
+                               </div>
+                             )}
+                           </div>
+                         </div>
                             {/* Secondaries chips */}
                             <div className="flex items-center gap-2">
                               <Label className="text-[10px] font-semibold text-zinc-500 w-14 shrink-0">
@@ -644,24 +693,29 @@ export default function BuilderPage() {
                                 ).map(cat => (
                                   <option key={cat} value={cat}>{getCategoryLabel(cat, language)}</option>
                                 ))}
-                              </select>
+                                </select>
+                              </div>
                             </div>
-                          </div>
-                        ) : (
-                          <p className="text-sm text-zinc-500 mt-0">
-                            {getMuscleLabel(effectivePrimary, language)}
-                            {effectiveSecondaries.length > 0 && (
-                              <span className="text-xs text-zinc-400 dark:text-zinc-500 ml-1.5 font-normal">
-                                ({language === 'es' ? 'Secundarios: ' : 'Secondary: '}
-                                {effectiveSecondaries.map((m) => getMuscleLabel(m, language)).join(', ')}
-                                <span className="text-[10px] opacity-75 font-mono ml-1 font-bold">
-                                  {exerciseDef?.category?.includes('Cardio') ? '' : (language === 'es' ? ' +0.5 series/serie' : ' +0.5 sets/set')}
-                                </span>
-                                )
-                              </span>
-                            )}
-                            • {getCategoryLabel(ex.categoryOverride || exerciseDef?.category || 'Barbell', language)} {exerciseDef?.grip ? `• ${t[`grip_${exerciseDef.grip}` as keyof typeof t]}` : ''}
-                          </p>
+                          ) : (
+                            <p className="text-sm text-zinc-500 mt-0">
+                              {getMuscleLabel(effectivePrimary, language)}
+                              {effectiveSecondaries.length > 0 && (
+                               <span className="text-xs text-zinc-400 dark:text-zinc-500 ml-1.5 font-normal">
+                                 ({language === 'es' ? 'Secundarios: ' : 'Secondary: '}
+                                 {effectiveSecondaries.map((m) => getMuscleLabel(m, language)).join(', ')}
+                                 <span className="text-[10px] opacity-75 font-mono ml-1 font-bold">
+                                   {exerciseDef?.category?.includes('Cardio') ? '' : (language === 'es' ? ' +0.5 series/serie' : ' +0.5 sets/set')}
+                                 </span>
+                                 )
+                               </span>
+                             )}
+                             • {getCategoryLabel(ex.categoryOverride || exerciseDef?.category || 'Barbell', language)} {exerciseDef?.grip ? `• ${t[`grip_${exerciseDef.grip}` as keyof typeof t]}` : ''}
+                             {ex.isUnilateral && (
+                               <span className="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-800">
+                                 {ex.strongerSide === 'right' ? t.uni_right_stronger_short : t.uni_left_stronger_short}
+                               </span>
+                             )}
+                           </p>
                         )}
 
                         {/* Controls row: sets/reps/rest + muscle toggle + edit/delete */}
@@ -805,7 +859,9 @@ export default function BuilderPage() {
                           sets: isC ? 1 : 3,
                           reps: isC ? 5 : 10,
                           weightKg: isC ? 1800 : 0, // 30 min por defecto para cardio
-                          restSecs: isC ? 0 : 90
+                          restSecs: isC ? 0 : 90,
+                          isUnilateral: def?.isUnilateral,
+                          strongerSide: def?.strongerSide,
                         } as RoutineExercise);
                         e.target.value = ""; // reset
                       }
@@ -887,10 +943,49 @@ export default function BuilderPage() {
                             <option value="Wide">{t.grip_Wide}</option>
                             <option value="Close">{t.grip_Close}</option>
                             <option value="Any">{t.grip_Any}</option>
-                          </select>
-                        </div>
-                        <div className="grid gap-2">
-                          <Label>{language === 'es' ? 'Músculos Secundarios (Opcional)' : 'Secondary Muscles (Optional)'}</Label>
+                           </select>
+                         </div>
+                         <div className="grid gap-2">
+                           <Label>{language === 'es' ? 'Unilateral' : 'Unilateral'}</Label>
+                           <div className="flex items-center gap-2">
+                             <div className="flex items-center gap-1">
+                               <button
+                                 type="button"
+                                 onClick={() => setCustomExIsUnilateral(false)}
+                                 className={`px-2 py-1 rounded text-[10px] font-bold border transition-all ${!customExIsUnilateral ? 'bg-zinc-900 dark:bg-zinc-50 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-50' : 'bg-white dark:bg-zinc-950 text-zinc-500 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800'}`}
+                               >
+                                 {language === 'es' ? 'No' : 'No'}
+                               </button>
+                               <button
+                                 type="button"
+                                 onClick={() => setCustomExIsUnilateral(true)}
+                                 className={`px-2 py-1 rounded text-[10px] font-bold border transition-all ${customExIsUnilateral ? 'bg-emerald-500 text-white border-emerald-500' : 'bg-white dark:bg-zinc-950 text-zinc-500 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800'}`}
+                               >
+                                 {language === 'es' ? 'Sí' : 'Yes'}
+                               </button>
+                             </div>
+                             {customExIsUnilateral && (
+                               <div className="flex items-center gap-1">
+                                 <button
+                                   type="button"
+                                   onClick={() => setCustomExStrongerSide('left')}
+                                   className={`px-1.5 py-0.5 rounded text-[9px] font-bold border transition-all ${customExStrongerSide === 'left' ? 'bg-blue-500 text-white border-blue-500' : 'bg-white dark:bg-zinc-950 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800'}`}
+                                 >
+                                   {t.uni_left_stronger_short}
+                                 </button>
+                                 <button
+                                   type="button"
+                                   onClick={() => setCustomExStrongerSide('right')}
+                                   className={`px-1.5 py-0.5 rounded text-[9px] font-bold border transition-all ${customExStrongerSide === 'right' ? 'bg-blue-500 text-white border-blue-500' : 'bg-white dark:bg-zinc-950 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800'}`}
+                                 >
+                                   {t.uni_right_stronger_short}
+                                 </button>
+                               </div>
+                             )}
+                           </div>
+                         </div>
+                         <div className="grid gap-2">
+                           <Label>{language === 'es' ? 'Músculos Secundarios (Opcional)' : 'Secondary Muscles (Optional)'}</Label>
                           <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto p-1.5 border border-zinc-200 dark:border-zinc-800 rounded-md bg-zinc-50 dark:bg-zinc-900/50">
                             {([...allMuscles] as MuscleGroup[]).filter((m: MuscleGroup) => m !== customExMuscle).map((m: MuscleGroup) => {
                               const isSelected = customExSecondary.includes(m);

@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { ExerciseDef, MuscleGroup } from '@/lib/exercises';
+import { ExerciseDef, MuscleGroup, ensureBilingualName } from '@/lib/exercises';
 import { Language } from '@/lib/i18n';
 
 export interface RoutineExercise {
@@ -14,6 +14,12 @@ export interface RoutineExercise {
   secondaryMusclesOverride?: MuscleGroup[];
   categoryOverride?: 'Barbell' | 'Dumbbell' | 'Machine' | 'Cable' | 'Bodyweight' | 'Smith Machine' | 'Cardio' | 'Soft Cardio' | 'Moderate Cardio' | 'Intense Cardio' | 'Plyometrics';
   weightKg?: number;
+  isUnilateral?: boolean;
+  strongerSide?: 'left' | 'right';
+  testState?: 'none' | 'testing' | 'done';
+  weakerWeightKg?: number;
+  weakerReps?: number;
+  sidesCompensated?: boolean;
 }
 
 export interface WorkoutDay {
@@ -27,6 +33,7 @@ export interface LoggedSet {
   weightKg: number;
   completed: boolean;
   isWarmup?: boolean;
+  side?: 'left' | 'right';
 }
 
 export interface LoggedExercise {
@@ -97,8 +104,8 @@ interface AppState {
 
   customExercises: ExerciseDef[];
   addCustomExercise: (ex: ExerciseDef) => void;
-  updateCustomExerciseDef: (exId: string, updates: Partial<Pick<ExerciseDef, 'name' | 'primaryMuscle' | 'secondaryMuscles' | 'category' | 'grip'>>) => void;
-  updateExercisesByExerciseId: (exerciseId: string, updates: Partial<Pick<RoutineExercise, 'customName' | 'primaryMuscleOverride' | 'secondaryMusclesOverride' | 'categoryOverride'>>) => void;
+  updateCustomExerciseDef: (exId: string, updates: Partial<Pick<ExerciseDef, 'name' | 'primaryMuscle' | 'secondaryMuscles' | 'category' | 'grip' | 'isUnilateral' | 'strongerSide'>>) => void;
+  updateExercisesByExerciseId: (exerciseId: string, updates: Partial<Pick<RoutineExercise, 'customName' | 'primaryMuscleOverride' | 'secondaryMusclesOverride' | 'categoryOverride' | 'isUnilateral' | 'strongerSide' | 'testState' | 'weakerWeightKg' | 'weakerReps' | 'sidesCompensated'>>) => void;
 
   days: WorkoutDay[];
   addDay: (name: string, exercises?: Omit<RoutineExercise, 'id'>[]) => void;
@@ -246,7 +253,10 @@ export const useStore = create<AppState>()(
         distanceUnit: data?.distanceUnit || 'km',
         profile: data?.profile || null,
         days: data?.days || [],
-        customExercises: data?.customExercises || [],
+        customExercises: (data?.customExercises || []).map((ex: ExerciseDef) => ({
+          ...ex,
+          name: ensureBilingualName(ex.name),
+        })),
         workoutHistory: data?.workoutHistory || [],
       }),
 

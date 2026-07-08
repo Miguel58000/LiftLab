@@ -22,6 +22,7 @@ LiftLab is a next-generation fitness routine analyzer and tracking application. 
 - **Dynamic Exercise Context**: An intelligent UI that adapts terminology (e.g., "Intervals" vs. "Sets") and tracking metrics based on the type of exercise (Cardio vs. Strength).
 - **Warm-up & Feeder Sets**: Support for marking preparation sets to distinguish them from effective working sets in volume analytics.
 - **Nutritional Guidance**: Built-in macro calculator estimating daily calories, protein, carbs, and fat requirements tailored to your profile goals (bulking, cutting, or maintenance).
+- **Unilateral Exercises & Imbalance Testing**: Mark exercises as unilateral, define your stronger side, and run in-session side-to-side test sets. The system records weaker-side performance and automatically applies the weaker side weight to all subsequent sets until you mark the sides as compensated or rerun a new test.
 - **Cross-Device Syncing**: Integrated Firebase Auth & Firestore database to store and sync your user profiles and workouts securely.
 
 ---
@@ -97,7 +98,22 @@ npm run start
 
 ## 📜 Version History
 
-### `v1.5.0` (Latest Release - 2026-06-27)
+### `v1.7.0` (Current Release - 2026-07-08)
+
+* **Unilateral Exercises and Imbalance Tests**: You can now mark an exercise as unilateral, specify your stronger side, and run a comparison test within the same session. The system automatically identifies the weaker side and applies that weight to subsequent sets until you mark both sides as balanced again or start a new test.
+* **Rest Timer Fix**: If you uncheck a completed set, the rest timer now resets to `00:00` and stops running.
+* **Inline Unilateral Selector in the Tracker**: Each exercise in the tracker now includes a compact control to enable/disable Unilateral mode and choose the stronger side without leaving the session.
+* **Unilateral Setup When Creating Exercises**: The custom exercise creation dialogs (Builder and Tracker) now include the Unilateral option and stronger-side selection from the moment the exercise is created.
+* **Firestore Persistence**: Unilateral states now sync correctly across devices.
+
+### `v1.6.0` (Previous Release - 2026-07-01)
+- **Optimized Protein in Deficit**: Added a visual indicator and option to keep the user's chosen base protein intake during calorie deficit phases.
+- **Global Exercise Sync Fix**: Fixed a critical bug where editing a custom exercise name or category in the tracker failed to persist across all routine days. Now correctly uses `updateExercisesByExerciseId`.
+- **Recharts Optimization**: Added `minWidth={0}` and `minHeight={0}` to all `ResponsiveContainer` elements across tracker and dashboard, eliminating browser console warnings about zero-dimension charts.
+- **Tailwind CSS v4 Compliance**: Migrated deprecated `bg-gradient-to-*` classes to the new `bg-linear-to-*` syntax in the dashboard.
+- **Unused Import Cleanup**: Removed unused `Bell` import from the tracker page.
+
+### `v1.5.0` (Previous Release - 2026-06-27)
 
 - **Rest Timer Stability**: The rest timer banner no longer disappears when clicked or touched — it only resets when a new set is completed. Replaced internal `useState` with `useRef` for the alert flag to eliminate cascading renders.
 - **Global Exercise Sync Fix**: Fixed a critical bug where editing a custom exercise name or category in the tracker failed to persist across all routine days. Now correctly uses `updateExercisesByExerciseId` instead of the broken `updateExerciseGlobal`.
@@ -174,6 +190,7 @@ El proyecto está estructurado con la aplicación Next.js dentro del subdirector
 - **Contexto Dinámico de Ejercicios**: Una interfaz inteligente que adapta la terminología (ej. "Intervalos" vs "Series") y las métricas de seguimiento según el tipo de ejercicio (Cardio vs Fuerza).
 - **Series de Aproximación**: Soporte para marcar series de preparación para distinguirlas de las series efectivas en el análisis de volumen.
 - **Guía Nutricional**: Calculadora de macros integrada que estima los requerimientos diarios de calorías, proteínas, carbohidratos y grasas según tus objetivos (volumen, definición o mantenimiento).
+- **Ejercicios Unilaterales y Pruebas de Desbalance**: Marcá ejercicios como unilaterales, indicá tu lado más fuerte y realizá series de prueba comparativas dentro de la misma sesión. El sistema registra el rendimiento del lado débil y aplica automáticamente ese peso a las series siguientes hasta que marques los lados como compensados o hagas una nueva prueba.
 - **Sincronización Multidispositivo**: Integración con Firebase Auth y Firestore para almacenar y sincronizar perfiles y entrenamientos de forma segura.
 
 ---
@@ -249,12 +266,22 @@ npm run start
 
 ## 📜 Historial de Versiones
 
-### `v1.6.0` (Lanzamiento Actual - 01/07/2026)
-- **Proteína Optimizada en Déficit**: Se agregó un indicador visual y la opción de mantener la proteína base elegida por el usuario durante la fase de déficit calórico.
-- **Corrección de Sincronización Global de Ejercicios**: Se corrigió un bug crítico donde editar el nombre o categoría de un ejercicio personalizado en el tracker no se guardaba en todos los días de la rutina. Ahora usa correctamente `updateExercisesByExerciseId`.
-- **Optimización de Recharts**: Se añadió `minWidth={0}` y `minHeight={0}` a todos los `ResponsiveContainer` del tracker y dashboard, eliminando advertencias de consola sobre gráficos con dimensiones nulas.
+### `v1.7.0` (Lanzamiento Vigente - 2026-07-08)
+- **Ejercicios Unilaterales y Pruebas de Desbalance**: Ahora podés marcar un ejercicio como unilateral, indicar tu lado más fuerte y realizar una prueba comparativa dentro de la misma sesión. El sistema registra automáticamente el lado débil y aplica ese peso a las series siguientes hasta que marques los lados como compensados o inicies una nueva prueba.
+- **Corrección del Cronómetro de Descanso**: Si desmarcás una serie completada, el descanso ahora se resetea a `00:00` y el timer deja de correr.
+- **Selector Inline de Unilateral en el Tracker**: Cada ejercicio en el tracker incluye un control compacto para activar/desactivar Unilateral y elegir el lado más fuerte sin salir de la sesión.
+- **Unilateral al Crear Ejercicios**: Los diálogos de creación de ejercicios personalizados (Builder y Tracker) ahora incluyen la opción Unilateral y la selección de lado más fuerte desde el momento de la creación.
+- **Persistencia en Firestore**: Los estados unilaterales se sincronizan correctamente entre dispositivos.
 
-### `v1.5.0` (Lanzamiento Anterior - 27/06/2026)
+### `v1.6.0` (Versión anterior - 2026-07-01)
+
+* **Proteína optimizada en déficit**: Se agregó un indicador visual y una opción para mantener la ingesta base de proteína elegida por el usuario durante las fases de déficit calórico.
+* **Corrección de sincronización global de ejercicios**: Se solucionó un error crítico por el cual, al editar el nombre o la categoría de un ejercicio personalizado en el tracker, los cambios no se persistían en todos los días de la rutina. Ahora se utiliza correctamente `updateExercisesByExerciseId`.
+* **Optimización de Recharts**: Se agregó `minWidth={0}` y `minHeight={0}` a todos los elementos `ResponsiveContainer` en el tracker y el dashboard, eliminando las advertencias en la consola del navegador sobre gráficos con dimensiones cero.
+* **Compatibilidad con Tailwind CSS v4**: Se migraron las clases obsoletas `bg-gradient-to-*` a la nueva sintaxis `bg-linear-to-*` en el dashboard.
+* **Limpieza de imports no utilizados**: Se eliminó el import no utilizado de `Bell` de la página del tracker.
+
+### `v1.5.0` (Lanzamiento anterior - 2026-06-27)
 - **Estabilidad del Cronómetro de Descanso**: El cartel del cronómetro ya no desaparece al hacer click o tocarlo — solo se reinicia cuando se completa una nueva serie. Se reemplazó el `useState` interno por `useRef` para el flag de alerta, eliminando renderizados en cascada.
 - **Corrección de Sincronización Global de Ejercicios**: Se corrigió un bug crítico donde editar el nombre o categoría de un ejercicio personalizado en el tracker no se guardaba en todos los días de la rutina. Ahora usa correctamente `updateExercisesByExerciseId`.
 - **Optimización de Recharts**: Se añadió `minWidth={0}` y `minHeight={0}` a todos los `ResponsiveContainer` del tracker y dashboard, eliminando advertencias de consola sobre gráficos con dimensiones nulas.
