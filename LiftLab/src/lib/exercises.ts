@@ -20,6 +20,14 @@ export interface ExerciseDef {
   estimatedDurationPerSetSecs: number;
   isUnilateral?: boolean;
   strongerSide?: 'left' | 'right';
+  bodyweightProfile?: {
+    isBodyweight: boolean;
+    bodyweightCanonicalKey?: string | null;
+    bodyweightLoadFactor?: number | null;
+    allowsExternalLoad?: boolean;
+    allowsAssistance?: boolean;
+    bodyweightMatchConfidence?: number | null;
+  };
 }
 
 export function getExerciseName(ex: ExerciseDef, lang: 'en' | 'es'): string {
@@ -50,7 +58,7 @@ export const EXERCISE_DATABASE: ExerciseDef[] = [
   // Shoulders
   { id: '11', name: { en: 'Overhead Press', es: 'Press Militar' }, primaryMuscle: 'Front Delts', secondaryMuscles: ['Triceps', 'Lateral Delts'], category: 'Barbell', grip: 'Pronated', estimatedDurationPerSetSecs: 45 },
   { id: '12', name: { en: 'Lateral Raises', es: 'Elevaciones Laterales' }, primaryMuscle: 'Lateral Delts', secondaryMuscles: [], category: 'Dumbbell', grip: 'Pronated', estimatedDurationPerSetSecs: 35 },
-  { id: '13', name: { en: 'Face Pulls', es: 'Jalones a la Cara (Face Pulls)' }, primaryMuscle: 'Rear Delts', secondaryMuscles: ['Upper Back'], category: 'Cable', grip: 'Pronated', estimatedDurationPerSetSecs: 35 },
+  { id: '13', name: { en: 'Face Pulls', es: 'Jalones a la Cara' }, primaryMuscle: 'Rear Delts', secondaryMuscles: ['Upper Back'], category: 'Cable', grip: 'Pronated', estimatedDurationPerSetSecs: 35 },
   { id: '14', name: { en: 'Arnold Press', es: 'Press Arnold' }, primaryMuscle: 'Front Delts', secondaryMuscles: ['Lateral Delts', 'Triceps'], category: 'Dumbbell', grip: 'Supinated', estimatedDurationPerSetSecs: 45 },
 
   // Traps
@@ -77,7 +85,7 @@ export const EXERCISE_DATABASE: ExerciseDef[] = [
   { id: '25_1', name: { en: 'Romanian Deadlift', es: 'Peso Muerto Rumano' }, primaryMuscle: 'Hamstrings', secondaryMuscles: ['Glutes', 'Lower Back'], category: 'Barbell', grip: 'Pronated', estimatedDurationPerSetSecs: 50 },
 
    // Glutes
-  { id: '26', name: { en: 'Barbell Hip Thrust', es: 'Empuje de Cadera con Barra (Hip Thrust)' }, primaryMuscle: 'Glutes', secondaryMuscles: ['Hamstrings'], category: 'Barbell', grip: 'Pronated', estimatedDurationPerSetSecs: 45 },
+   { id: '26', name: { en: 'Barbell Hip Thrust', es: 'Empuje de Cadera con Barra' }, primaryMuscle: 'Glutes', secondaryMuscles: ['Hamstrings'], category: 'Barbell', grip: 'Pronated', estimatedDurationPerSetSecs: 45 },
   
   // Adductors
   { id: '26_1', name: { en: 'Adductor Machine', es: 'Máquina de Aductores' }, primaryMuscle: 'Adductors', secondaryMuscles: [], category: 'Machine', grip: 'Any', estimatedDurationPerSetSecs: 35 },

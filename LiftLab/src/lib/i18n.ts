@@ -100,7 +100,11 @@ export const translations = {
     cat_Cable: "Cable",
     cat_Bodyweight: "Bodyweight",
     cat_Smith_Machine: "Smith Machine",
+    cat_Plyometrics: "Plyometrics",
     cat_Cardio: "Cardio",
+    cat_Soft_Cardio: "Soft Cardio",
+    cat_Moderate_Cardio: "Moderate Cardio",
+    cat_Intense_Cardio: "Advanced Cardio",
 
     // Tracker
     tracker_title: "Start Workout",
@@ -112,6 +116,8 @@ export const translations = {
     tracker_weight: "Weight",
     tracker_finish: "Finish Workout",
     tracker_volume: "Total Volume",
+    tracker_total_reps: "Total Reps",
+    tracker_kg_per_rep: "Kg per Rep",
     tracker_summary_title: "Workout Complete!",
     tracker_summary_duration: "Duration",
     tracker_efficiency_score: "Efficiency Score",
@@ -119,6 +125,13 @@ export const translations = {
     tracker_score_ok: "Decent session. Focus on completing all planned sets next time.",
     tracker_score_low: "Tough day. Rest up and come back stronger.",
     tracker_done: "Done",
+    bw_is_bodyweight: "Bodyweight Exercise",
+    bw_base_weight: "Base Load",
+    bw_extra_load: "Extra Load",
+    bw_assistance: "Assistance",
+    bw_effective_load: "Effective Load",
+    bw_no_bodyweight: "No body weight configured",
+    bw_estimated_from: "Estimated from body weight",
 
     // Unilateral exercises
     uni_label: "Unilateral",
@@ -310,7 +323,11 @@ export const translations = {
     cat_Cable: "Polea",
     cat_Bodyweight: "Peso Corporal",
     cat_Smith_Machine: "Smith Machine",
+    cat_Plyometrics: "Pliométricos",
     cat_Cardio: "Cardio",
+    cat_Soft_Cardio: "Cardio Suave",
+    cat_Moderate_Cardio: "Cardio Moderado",
+    cat_Intense_Cardio: "Cardio Avanzado",
 
     // Tracker
     tracker_title: "Iniciar Entrenamiento",
@@ -322,6 +339,8 @@ export const translations = {
     tracker_weight: "Peso",
     tracker_finish: "Terminar Entrenamiento",
     tracker_volume: "Volumen Total",
+    tracker_total_reps: "Reps Totales",
+    tracker_kg_per_rep: "Kg por Rep",
     tracker_summary_title: "¡Entrenamiento Completo!",
     tracker_summary_duration: "Duración",
     tracker_efficiency_score: "Puntuación de Eficiencia",
@@ -329,6 +348,15 @@ export const translations = {
     tracker_score_ok: "Sesión decente. Intentá completar todas las series planeadas la próxima vez.",
     tracker_score_low: "Día duro. Descansá y volvé más fuerte.",
     tracker_done: "Listo",
+
+    // Bodyweight
+    bw_is_bodyweight: "Ejercicio de Peso Corporal",
+    bw_base_weight: "Carga Base",
+    bw_extra_load: "Lastre",
+    bw_assistance: "Asistencia",
+    bw_effective_load: "Carga Efectiva",
+    bw_no_bodyweight: "Sin peso corporal configurado",
+    bw_estimated_from: "Estimado desde peso corporal",
 
     // Onboarding
     ob_step_of: "de",

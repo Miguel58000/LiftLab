@@ -15,6 +15,7 @@ import { Label } from "@/components/ui/label";
 import { generateSuggestedRoutine, getPersonalizedSuggestions, SuggestedDay } from "@/lib/suggestions";
 import { analyzeRoutine } from "@/lib/analyzer";
 import { ChevronRight, Activity, Sparkles, ChevronUp, ChevronDown, Search } from "lucide-react";
+import { BODYWEIGHT_EXERCISES, matchBodyweightExerciseByName } from "@/lib/bodyweight";
 
 export const MUSCLE_GROUPS: MuscleGroup[] = [
   'Adductors', 'Chest', 'Upper Chest', 'Lats', 'Upper Back', 'Lower Back',
@@ -107,19 +108,24 @@ export default function BuilderPage() {
     }
   }, [copySelectedDayId, days, language, addDay]);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const [customExName, setCustomExName] = useState("");
+  const [customExNameEn, setCustomExNameEn] = useState("");
+  const [customExNameEs, setCustomExNameEs] = useState("");
   const [customExMuscle, setCustomExMuscle] = useState<MuscleGroup>("Chest");
   const [customExCategory, setCustomExCategory] = useState<string>("Dumbbell");
   const [customExGrip, setCustomExGrip] = useState<GripType>("Any");
   const [customExSecondary, setCustomExSecondary] = useState<MuscleGroup[]>([]);
   const [customExIsUnilateral, setCustomExIsUnilateral] = useState(false);
   const [customExStrongerSide, setCustomExStrongerSide] = useState<'left' | 'right'>('left');
+  const [customExIsBodyweight, setCustomExIsBodyweight] = useState(false);
+  const [customExBodyweightKey, setCustomExBodyweightKey] = useState<string>("");
 
   const [editingExId, setEditingExId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState("");
   const [editingMusclesPrimary, setEditingMusclesPrimary] = useState<MuscleGroup | "">("");
   const [editingMusclesSecondaries, setEditingMusclesSecondaries] = useState<MuscleGroup[]>([]);
   const [editingCategory, setEditingCategory] = useState<string>("");
+  const [editingIsBodyweight, setEditingIsBodyweight] = useState(false);
+  const [editingBodyweightKey, setEditingBodyweightKey] = useState<string>("");
 
   const allExercises = useMemo(() => [...EXERCISE_DATABASE, ...customExercises], [customExercises]);
 
@@ -201,23 +207,45 @@ export default function BuilderPage() {
   };
 
   const handleAddCustomExercise = () => {
-    if (customExName.trim()) {
-      const name = customExName.trim();
+    const nameEn = customExNameEn.trim() || customExNameEs.trim();
+    const nameEs = customExNameEs.trim() || customExNameEn.trim();
+    const combinedName = customExNameEn.trim() || customExNameEs.trim();
+    const match = customExIsBodyweight && combinedName ? matchBodyweightExerciseByName(combinedName) : null;
+    const bwProfile = customExIsBodyweight ? {
+      isBodyweight: true,
+      bodyweightCanonicalKey: customExBodyweightKey || match?.canonicalKey || null,
+      bodyweightLoadFactor: customExBodyweightKey
+        ? (BODYWEIGHT_EXERCISES.find(b => b.key === customExBodyweightKey)?.loadFactor ?? match?.loadFactor ?? 0.64)
+        : (match?.loadFactor ?? 0.64),
+      allowsExternalLoad: customExBodyweightKey
+        ? (BODYWEIGHT_EXERCISES.find(b => b.key === customExBodyweightKey)?.allowsExternalLoad ?? match?.allowsExternalLoad ?? true)
+        : (match?.allowsExternalLoad ?? true),
+      allowsAssistance: customExBodyweightKey
+        ? (BODYWEIGHT_EXERCISES.find(b => b.key === customExBodyweightKey)?.allowsAssistance ?? match?.allowsAssistance ?? true)
+        : (match?.allowsAssistance ?? true),
+      bodyweightMatchConfidence: match?.confidence ?? null,
+    } : undefined;
+
+    if (nameEn) {
       addCustomExercise({
         id: `custom_${Date.now()}`,
-        name: { en: name, es: name },
+        name: { en: nameEn, es: nameEs },
         primaryMuscle: customExMuscle,
         secondaryMuscles: customExSecondary,
-        category: customExCategory as ExerciseDef["category"],
+        category: (customExIsBodyweight ? 'Bodyweight' : customExCategory) as ExerciseDef["category"],
         grip: customExGrip,
         estimatedDurationPerSetSecs: 45,
         isUnilateral: customExIsUnilateral,
         strongerSide: customExIsUnilateral ? customExStrongerSide : undefined,
+        bodyweightProfile: bwProfile,
       });
-      setCustomExName("");
+      setCustomExNameEn("");
+      setCustomExNameEs("");
       setCustomExSecondary([]);
       setCustomExIsUnilateral(false);
       setCustomExStrongerSide('left');
+      setCustomExIsBodyweight(false);
+      setCustomExBodyweightKey("");
       setIsDialogOpen(false);
     }
   };
@@ -230,6 +258,8 @@ export default function BuilderPage() {
     const raw = ex.secondaryMusclesOverride || (def ? def.secondaryMuscles : []);
     setEditingMusclesSecondaries([...raw]);
     setEditingCategory(ex.categoryOverride || (def ? def.category : "" as ExerciseDef["category"]));
+    setEditingIsBodyweight(def?.bodyweightProfile?.isBodyweight ?? false);
+    setEditingBodyweightKey(def?.bodyweightProfile?.bodyweightCanonicalKey ?? "");
   };
 
   const saveEditExFull = (day: WorkoutDay) => {
@@ -246,7 +276,7 @@ export default function BuilderPage() {
 
     if (isCustom && def) {
       // Editar la definición del ejercicio personalizado directamente
-      const defUpdates: Partial<Pick<import('@/lib/exercises').ExerciseDef, 'name' | 'primaryMuscle' | 'secondaryMuscles' | 'category'>> = {};
+      const defUpdates: Partial<Pick<import('@/lib/exercises').ExerciseDef, 'name' | 'primaryMuscle' | 'secondaryMuscles' | 'category' | 'bodyweightProfile'>> = {};
       const currentName = typeof def.name === 'string' ? def.name : getExerciseName(def, language);
       if (newName && newName !== currentName) {
         defUpdates.name = { en: newName, es: newName };
@@ -261,6 +291,21 @@ export default function BuilderPage() {
         updateCustomExerciseDef(ex.exerciseId, defUpdates);
       }
 
+      // Guardar bodyweightProfile si cambió
+      const newBwProfile = editingIsBodyweight ? {
+        isBodyweight: true,
+        bodyweightCanonicalKey: editingBodyweightKey || null,
+        bodyweightLoadFactor: editingBodyweightKey ? (BODYWEIGHT_EXERCISES.find(b => b.key === editingBodyweightKey)?.loadFactor ?? 0.64) : 0.64,
+        allowsExternalLoad: editingBodyweightKey ? (BODYWEIGHT_EXERCISES.find(b => b.key === editingBodyweightKey)?.allowsExternalLoad ?? true) : true,
+        allowsAssistance: editingBodyweightKey ? (BODYWEIGHT_EXERCISES.find(b => b.key === editingBodyweightKey)?.allowsAssistance ?? true) : true,
+        bodyweightMatchConfidence: editingBodyweightKey ? 1 : null,
+      } : { isBodyweight: false, bodyweightCanonicalKey: null, bodyweightLoadFactor: null, allowsExternalLoad: false, allowsAssistance: false, bodyweightMatchConfidence: null };
+
+      const currentBwProfile = def?.bodyweightProfile;
+      if (JSON.stringify(newBwProfile) !== JSON.stringify(currentBwProfile)) {
+        updateCustomExerciseDef(ex.exerciseId, { bodyweightProfile: newBwProfile });
+      }
+
       // Limpiar overrides previos en todas las instancias (ya no son necesarios)
       updateExercisesByExerciseId(ex.exerciseId, {
         customName: undefined,
@@ -271,7 +316,7 @@ export default function BuilderPage() {
     } else {
       // Ejercicio predefinido: propagar overrides a TODAS las instancias con el mismo exerciseId
       const overrideUpdates: Partial<RoutineExercise> = {};
-      if (newName && newName !== (def ? def.name : '')) overrideUpdates.customName = newName;
+      if (newName && newName !== (def ? getExerciseName(def, language) : '')) overrideUpdates.customName = newName;
       if (newPrimary && newPrimary !== (def ? def.primaryMuscle : '')) overrideUpdates.primaryMuscleOverride = newPrimary;
 
       // Comparar contra lo que ACTUALMENTE tiene la instancia (override o def original),
@@ -583,7 +628,14 @@ export default function BuilderPage() {
                             <Button type="button" variant="ghost" size="sm" onClick={cancelEditExFull} className="text-zinc-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-400/10">✕</Button>
                           </div>
                         ) : (
-                          <h4 className="font-medium text-zinc-900 dark:text-zinc-200">{ex.customName || (exerciseDef ? getExerciseName(exerciseDef, language) : t.build_unknown_ex)}</h4>
+                          <div className="flex items-center gap-2">
+                            <h4 className="font-medium text-zinc-900 dark:text-zinc-200">{ex.customName || (exerciseDef ? getExerciseName(exerciseDef, language) : t.build_unknown_ex)}</h4>
+                            {exerciseDef?.bodyweightProfile?.isBodyweight && (
+                              <Badge variant="outline" className="border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-[9px] font-bold uppercase tracking-tight">
+                                {t.bw_is_bodyweight}
+                              </Badge>
+                            )}
+                          </div>
                         )}
 
                         {/* Muscle editing — shown under name when in edit mode or as text otherwise */}
@@ -605,13 +657,46 @@ export default function BuilderPage() {
                                 }}
                               >
                                 <option value="" disabled>{language === 'es' ? 'Seleccionar...' : 'Select...'}</option>
-                                {allMuscles.map((m: MuscleGroup) => (
-                                  <option key={m} value={m}>{getMuscleLabel(m, language)}</option>
+                                 {allMuscles.map((m: MuscleGroup) => (
+                                   <option key={m} value={m}>{getMuscleLabel(m, language)}</option>
+                                 ))}
+                            </select>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <Label className="text-[10px] font-semibold text-zinc-500 w-14 shrink-0">
+                              {t.bw_is_bodyweight}
+                            </Label>
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => setEditingIsBodyweight(false)}
+                                className={`px-2 py-1 rounded text-[10px] font-bold border transition-all ${!editingIsBodyweight ? 'bg-zinc-900 dark:bg-zinc-50 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-50' : 'bg-white dark:bg-zinc-950 text-zinc-500 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800'}`}
+                              >
+                                {language === 'es' ? 'No' : 'No'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingIsBodyweight(true)}
+                                className={`px-2 py-1 rounded text-[10px] font-bold border transition-all ${editingIsBodyweight ? 'bg-emerald-500 text-white border-emerald-500' : 'bg-white dark:bg-zinc-950 text-zinc-500 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800'}`}
+                              >
+                                {language === 'es' ? 'Sí' : 'Yes'}
+                              </button>
+                            </div>
+                            {editingIsBodyweight && (
+                              <select
+                                className="flex h-8 w-full rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-2.5 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-emerald-500 text-zinc-900 dark:text-zinc-50"
+                                value={editingBodyweightKey}
+                                onChange={e => setEditingBodyweightKey(e.target.value)}
+                              >
+                                <option value="">{language === 'es' ? 'Seleccionar...' : 'Select...'}</option>
+                                {BODYWEIGHT_EXERCISES.map(bw => (
+                                  <option key={bw.key} value={bw.key}>{getExerciseName({ name: bw.displayName } as ExerciseDef, language)} ({bw.loadFactor})</option>
                                 ))}
-                           </select>
-                         </div>
-                         <div className="grid gap-2">
-                           <Label>{language === 'es' ? 'Unilateral' : 'Unilateral'}</Label>
+                              </select>
+                            )}
+                          </div>
+                          <div className="grid gap-2">
+                            <Label>{language === 'es' ? 'Unilateral' : 'Unilateral'}</Label>
                            <div className="flex items-center gap-2">
                              <div className="flex items-center gap-1">
                                <button
@@ -893,9 +978,38 @@ export default function BuilderPage() {
                       </DialogHeader>
                       <div className="grid gap-4 py-4">
                         <div className="grid gap-2">
-                          <Label htmlFor="name">{t.dialog_ex_name}</Label>
-                          <Input id="name" value={customExName} onChange={e => setCustomExName(e.target.value)} className="bg-white dark:bg-zinc-900" />
+                          <Label htmlFor="name-en">{language === 'es' ? 'Nombre (Inglés)' : 'Name (English)'}</Label>
+                          <Input id="name-en" value={customExNameEn} onChange={e => { setCustomExNameEn(e.target.value); if (!customExIsBodyweight && customExNameEn.length > 2) { const m = matchBodyweightExerciseByName(e.target.value); if (m.confidence >= 0.7) { setCustomExIsBodyweight(true); setCustomExCategory('Bodyweight'); setCustomExBodyweightKey(m.canonicalKey || ''); } } }} className="bg-white dark:bg-zinc-900" />
                         </div>
+                        <div className="grid gap-2">
+                          <Label htmlFor="name-es">{language === 'es' ? 'Nombre (Español)' : 'Name (Spanish)'}</Label>
+                          <Input id="name-es" value={customExNameEs} onChange={e => { setCustomExNameEs(e.target.value); if (!customExIsBodyweight && customExNameEs.length > 2) { const m = matchBodyweightExerciseByName(e.target.value); if (m.confidence >= 0.7) { setCustomExIsBodyweight(true); setCustomExCategory('Bodyweight'); setCustomExBodyweightKey(m.canonicalKey || ''); } } }} className="bg-white dark:bg-zinc-900" />
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <Label>{language === 'es' ? 'Ejercicio de Peso Corporal' : 'Bodyweight Exercise'}</Label>
+                          <button
+                            type="button"
+                            onClick={() => setCustomExIsBodyweight(!customExIsBodyweight)}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${customExIsBodyweight ? 'bg-emerald-500 text-white border-emerald-500' : 'bg-white dark:bg-zinc-950 text-zinc-500 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800'}`}
+                          >
+                            {customExIsBodyweight ? (language === 'es' ? 'Sí' : 'Yes') : (language === 'es' ? 'No' : 'No')}
+                          </button>
+                        </div>
+                        {customExIsBodyweight && (
+                          <div>
+                            <Label>{language === 'es' ? 'Tipo de ejercicio base' : 'Base exercise type'}</Label>
+                            <select
+                              className="flex h-10 w-full rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-3 py-2 text-sm mt-2"
+                              value={customExBodyweightKey}
+                              onChange={(e) => setCustomExBodyweightKey(e.target.value)}
+                            >
+                              <option value="">{language === 'es' ? 'Seleccionar...' : 'Select...'}</option>
+                              {BODYWEIGHT_EXERCISES.map(bw => (
+                                <option key={bw.key} value={bw.key}>{getExerciseName({ name: bw.displayName } as ExerciseDef, language)} ({bw.loadFactor})</option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
                         <div className="grid gap-2">
                           <Label htmlFor="muscle">{t.dialog_ex_primary}</Label>
                           <select

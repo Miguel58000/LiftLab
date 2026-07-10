@@ -67,6 +67,7 @@ const MUSCLE_NAMES_ES: Partial<Record<MuscleGroup, string>> = {
   Forearms: "Antebrazos", Quads: "Cuádriceps", Hamstrings: "Isquiosurales",
   Glutes: "Glúteos", Calves: "Gemelos", Abs: "Abdominales", Obliques: "Oblicuos",
   Adductors: "Aductores", Serratus: "Serrato",
+  Neck: "Cuello", Tibialis: "Tibial", Brachialis: "Braquial", Cardio: "Cardio", Psoas: "Psoas",
 };
 
 function getMuscleLabel(muscle: MuscleGroup, lang: "en" | "es") {

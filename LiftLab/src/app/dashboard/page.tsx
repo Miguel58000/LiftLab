@@ -14,8 +14,9 @@ import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { translations, getMuscleLabel } from "@/app/dashboard/i18n";
 import { calculateMacros, inferBestGoal, goalLabel, FitnessGoal, MacroResult } from "@/lib/macros";
-import { getPersonalizedSuggestions } from "@/lib/suggestions";
-import { formatWeight, getWeightInUnit, convertWeightInputToKg } from "@/lib/units";
+  import { getPersonalizedSuggestions } from "@/lib/suggestions";
+  import { formatWeight, getWeightInUnit, convertWeightInputToKg } from "@/lib/units";
+  import { getSessionVolume } from "@/lib/workout-logic";
 
 const CORE_DISPLAY_MUSCLES: MuscleGroup[] = [
   'Adductors', 'Chest', 'Lats', 'Traps', 'Quads', 'Tibialis', 'Brachialis', 'Hamstrings', 'Serratus', 'Neck', 'Psoas'
@@ -373,7 +374,10 @@ export default function DashboardPage() {
     });
 
     const avgEff = (sessions: WorkoutSession[]) => sessions.length ? Math.round(sessions.reduce((a, s) => a + s.efficiencyScore, 0) / sessions.length) : 0;
-    const totalVol = (sessions: WorkoutSession[]) => Math.round(sessions.reduce((acc, s) => acc + s.exercises.reduce((a, e) => a + e.loggedSets.filter(ls => ls.completed).reduce((v, ls) => v + ls.reps * ls.weightKg, 0), 0), 0));
+    const totalVol = (sessions: WorkoutSession[]) => {
+      const allEx = [...EXERCISE_DATABASE, ...customExercises];
+      return Math.round(sessions.reduce((acc, s) => acc + getSessionVolume(s, allEx, profile?.bodyWeightKg ?? null), 0));
+    };
 
     const delta = (a: number, b: number) => b === 0 ? null : Math.round(((a - b) / b) * 100);
     
@@ -389,7 +393,7 @@ export default function DashboardPage() {
       prev30Vol: totalVol(prev30)
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workoutHistory, refreshKey]);
+  }, [workoutHistory, refreshKey, customExercises, profile?.bodyWeightKg]);
 
   const { last30, prev30, sessionDelta, effDelta, volDelta, last30Eff, last30Vol } = progressStats;
 

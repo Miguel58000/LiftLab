@@ -34,6 +34,8 @@ export interface LoggedSet {
   completed: boolean;
   isWarmup?: boolean;
   side?: 'left' | 'right';
+  extraLoadKg?: number | null;
+  assistanceKg?: number | null;
 }
 
 export interface LoggedExercise {
@@ -66,14 +68,13 @@ export interface UserProfile {
   goals: MuscleGroup[];
   createdAt: string;
   lastReviewAt: string;
-  // New nutritional fields
   trainingHoursWeekly?: number;
   trainingObjective?: 'hypertrophy' | 'strength' | 'endurance';
   proteinPreferenceGPerKg?: number;
   optOutExtraDeficitProtein?: boolean;
-
   heightCm?: number;
   weightKg?: number;
+  bodyWeightKg?: number | null;
   targetMacros?: {
     calories: number;
     protein: number;
@@ -104,8 +105,8 @@ interface AppState {
 
   customExercises: ExerciseDef[];
   addCustomExercise: (ex: ExerciseDef) => void;
-  updateCustomExerciseDef: (exId: string, updates: Partial<Pick<ExerciseDef, 'name' | 'primaryMuscle' | 'secondaryMuscles' | 'category' | 'grip' | 'isUnilateral' | 'strongerSide'>>) => void;
-  updateExercisesByExerciseId: (exerciseId: string, updates: Partial<Pick<RoutineExercise, 'customName' | 'primaryMuscleOverride' | 'secondaryMusclesOverride' | 'categoryOverride' | 'isUnilateral' | 'strongerSide' | 'testState' | 'weakerWeightKg' | 'weakerReps' | 'sidesCompensated'>>) => void;
+  updateCustomExerciseDef: (exId: string, updates: Partial<Pick<ExerciseDef, 'name' | 'primaryMuscle' | 'secondaryMuscles' | 'category' | 'grip' | 'isUnilateral' | 'strongerSide' | 'bodyweightProfile'>>) => void;
+  updateExercisesByExerciseId: (exerciseId: string, updates: Partial<Pick<RoutineExercise, 'customName' | 'primaryMuscleOverride' | 'secondaryMusclesOverride' | 'categoryOverride' | 'isUnilateral' | 'strongerSide' | 'testState' | 'weakerWeightKg' | 'weakerReps' | 'sidesCompensated'>> & { bodyweightProfile?: ExerciseDef['bodyweightProfile'] }) => void;
 
   days: WorkoutDay[];
   addDay: (name: string, exercises?: Omit<RoutineExercise, 'id'>[]) => void;

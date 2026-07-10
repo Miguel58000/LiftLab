@@ -1,13 +1,13 @@
 # LiftLab
 
-> 🌐 **Languages / Idiomas:** [English](#liftlab) · [Español](#liftlab)
+> **Languages / Idiomas:** [English](#liftlab) · [Español](#liftlab)
 
 LiftLab is a next-generation fitness routine analyzer and tracking application. It helps users design their training splits day by day, provides smart suggestions and metrics (like weekly sets per muscle group, balance score, and efficiency score), estimates training durations, and calculates nutritional recommendations (macros) based on workout volume.
 
 
 ---
 
-## 🚀 Key Features
+## Key Features
 
 - **Workout Builder**: Easily build and organize your routine days (e.g., Push, Pull, Legs) with custom sets, reps, weight, and rest durations.
 - **Session Persistence (Save & Resume)**: Pause your workout at any time and resume exactly where you left off later.
@@ -23,11 +23,14 @@ LiftLab is a next-generation fitness routine analyzer and tracking application. 
 - **Warm-up & Feeder Sets**: Support for marking preparation sets to distinguish them from effective working sets in volume analytics.
 - **Nutritional Guidance**: Built-in macro calculator estimating daily calories, protein, carbs, and fat requirements tailored to your profile goals (bulking, cutting, or maintenance).
 - **Unilateral Exercises & Imbalance Testing**: Mark exercises as unilateral, define your stronger side, and run in-session side-to-side test sets. The system records weaker-side performance and automatically applies the weaker side weight to all subsequent sets until you mark the sides as compensated or rerun a new test.
+- **Bodyweight Exercise Tracking**: Full support for bodyweight exercises with automatic effective load calculations based on body weight. Includes dedicated columns for external load (+) and assistance (-) in the tracker.
+- **Bilingual Custom Exercises**: Create custom exercises with separate English and Spanish names for better multilingual support.
+- **Total Reps & Kg per Rep**: Workout summary now displays total reps and kg per rep as separate intensity metrics.
 - **Cross-Device Syncing**: Integrated Firebase Auth & Firestore database to store and sync your user profiles and workouts securely.
 
 ---
 
-## 🛠️ Tech Stack
+## Tech Stack
 
 - **Framework**: Next.js 16.2 (App Router with Turbopack)
 - **Language**: TypeScript
@@ -39,7 +42,7 @@ LiftLab is a next-generation fitness routine analyzer and tracking application. 
 
 ---
 
-## 📁 Project Structure
+## Project Structure
 
 ```text
 LiftLab/
@@ -57,7 +60,7 @@ LiftLab/
 
 ---
 
-## 🚦 Getting Started
+## Getting Started
 
 You can run the application directly from the **workspace root** using the delegated scripts.
 
@@ -96,9 +99,21 @@ npm run start
 
 ---
 
-## 📜 Version History
+## Version History
 
-### `v1.7.0` (Current Release - 2026-07-08)
+### `v1.8.0` (Current Release - 2026-07-10)
+
+* **Bodyweight Exercise Support**: Full bodyweight exercise tracking with automatic effective load calculations based on body weight. Includes a built-in database of 55+ bodyweight exercises with load factors, plus support for external load (weighted vests, bands) and assistance (rubber bands).
+* **Effective Load in Analytics**: Volume, PRs, efficiency scores, and trend calculations now account for bodyweight load factors instead of treating bodyweight exercises as zero load.
+* **Extra Load & Assistance Columns**: Bodyweight exercises in the tracker now display dedicated input columns for external load (+) and assistance (-).
+* **Bilingual Custom Exercises**: Custom exercises now support separate English and Spanish names.
+* **Auto Bodyweight Detection**: Creating a custom exercise with a bodyweight exercise name automatically detects and configures the bodyweight profile.
+* **Bodyweight Profile Editing**: Edit bodyweight settings (exercise type, external load allowance, assistance allowance) directly from the tracker and builder.
+* **New Exercise Categories**: Added Plyometrics, Soft Cardio, Moderate Cardio, and Intense Cardio categories.
+* **Total Reps & Kg per Rep**: Workout summary now displays total reps and kg per rep as separate metrics.
+* **Firestore Sync for Bodyweight**: Bodyweight profiles sync correctly across devices.
+
+### `v1.7.0` (Previous Release - 2026-07-08)
 
 * **Unilateral Exercises and Imbalance Tests**: You can now mark an exercise as unilateral, specify your stronger side, and run a comparison test within the same session. The system automatically identifies the weaker side and applies that weight to subsequent sets until you mark both sides as balanced again or start a new test.
 * **Rest Timer Fix**: If you uncheck a completed set, the rest timer now resets to `00:00` and stops running.
@@ -167,7 +182,7 @@ npm run start
 
 # LiftLab
 
-> 🌐 **Idiomas / Languages:** [Español](#liftlab) · [English](#liftlab)
+> **Idiomas / Languages:** [Español](#liftlab) · [English](#liftlab)
 
 LiftLab es una aplicación de análisis y seguimiento de rutinas de entrenamiento de próxima generación. Permite a los usuarios diseñar su división de entrenamiento día a día, ofrece sugerencias inteligentes y métricas clave (como series semanales por grupo muscular, puntuación de balance y puntuación de eficiencia), estima la duración del entrenamiento y calcula recomendaciones nutricionales (macros) en función del volumen de entrenamiento.
 
@@ -175,7 +190,7 @@ El proyecto está estructurado con la aplicación Next.js dentro del subdirector
 
 ---
 
-## 🚀 Funcionalidades Principales
+## Funcionalidades Principales
 
 - **Constructor de Rutinas**: Armá y organizá fácilmente tus días de entrenamiento (ej. Empuje, Tirón, Piernas) con series, repeticiones, peso y tiempos de descanso personalizados.
 - **Persistencia de Sesión (Guardar y Reanudar)**: Pausá tu entrenamiento en cualquier momento y retomalo exactamente donde lo dejaste.
@@ -191,11 +206,14 @@ El proyecto está estructurado con la aplicación Next.js dentro del subdirector
 - **Series de Aproximación**: Soporte para marcar series de preparación para distinguirlas de las series efectivas en el análisis de volumen.
 - **Guía Nutricional**: Calculadora de macros integrada que estima los requerimientos diarios de calorías, proteínas, carbohidratos y grasas según tus objetivos (volumen, definición o mantenimiento).
 - **Ejercicios Unilaterales y Pruebas de Desbalance**: Marcá ejercicios como unilaterales, indicá tu lado más fuerte y realizá series de prueba comparativas dentro de la misma sesión. El sistema registra el rendimiento del lado débil y aplica automáticamente ese peso a las series siguientes hasta que marques los lados como compensados o hagas una nueva prueba.
+- **Seguimiento de Ejercicios de Peso Corporal**: Soporte completo para ejercicios de peso corporal con cálculo automático de carga efectiva basada en el peso del usuario. Incluye columnas dedicadas para lastre externo (+) y asistencia (-) en el tracker.
+- **Ejercicios Personalizados Bilingües**: Creá ejercicios personalizados con nombres separados en inglés y español para una mejor experiencia multilingüe.
+- **Reps Totales y Kg por Rep**: El resumen del entrenamiento ahora muestra las repeticiones totales y los kg por rep como métricas de intensidad separadas.
 - **Sincronización Multidispositivo**: Integración con Firebase Auth y Firestore para almacenar y sincronizar perfiles y entrenamientos de forma segura.
 
 ---
 
-## 🛠️ Tecnologías Utilizadas
+## Tecnologías Utilizadas
 
 - **Framework**: Next.js 16.2 (App Router con Turbopack)
 - **Lenguaje**: TypeScript
@@ -207,7 +225,7 @@ El proyecto está estructurado con la aplicación Next.js dentro del subdirector
 
 ---
 
-## 📁 Estructura del Proyecto
+## Estructura del Proyecto
 
 ```text
 LiftLab/
@@ -225,7 +243,7 @@ LiftLab/
 
 ---
 
-## 🚦 Cómo Empezar
+## Cómo Empezar
 
 Podés ejecutar la aplicación directamente desde la **raíz del workspace** usando los scripts delegados.
 
@@ -264,9 +282,14 @@ npm run start
 
 ---
 
-## 📜 Historial de Versiones
+### Historial de versiones
 
-### `v1.7.0` (Lanzamiento Vigente - 2026-07-08)
+### `v1.8.0` (Lanzamiento Vigente - 2026-07-10)
+- **Reps Totales y Kg por Rep**: El resumen del entrenamiento ahora muestra las repeticiones totales y los kg por rep como métricas separadas.
+- **Sincronización de Peso Corporal en Firestore**: Los perfiles de peso corporal se sincronizan correctamente entre dispositivos.
+- **Registro de Ejercicios Personalizados en el Tracker**: Ahora podés registrar ejercicios personalizados directamente desde el tracker (en lugar de solo desde el builder).
+
+### `v1.7.0` (Lanzamiento Anterior - 2026-07-08)
 - **Ejercicios Unilaterales y Pruebas de Desbalance**: Ahora podés marcar un ejercicio como unilateral, indicar tu lado más fuerte y realizar una prueba comparativa dentro de la misma sesión. El sistema registra automáticamente el lado débil y aplica ese peso a las series siguientes hasta que marques los lados como compensados o inicies una nueva prueba.
 - **Corrección del Cronómetro de Descanso**: Si desmarcás una serie completada, el descanso ahora se resetea a `00:00` y el timer deja de correr.
 - **Selector Inline de Unilateral en el Tracker**: Cada ejercicio en el tracker incluye un control compacto para activar/desactivar Unilateral y elegir el lado más fuerte sin salir de la sesión.

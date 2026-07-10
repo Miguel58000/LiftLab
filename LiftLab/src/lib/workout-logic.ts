@@ -1,16 +1,59 @@
 import { LoggedExercise, WorkoutSession } from "@/store/useStore";
-import { ExerciseDef, EXERCISE_DATABASE } from "@/lib/exercises";
+import { ExerciseDef } from "@/lib/exercises";
+import { calculateEffectiveLoad } from "@/lib/bodyweight";
 
-export function getSessionVolume(session: WorkoutSession, allExercises: ExerciseDef[]) {
+function getEffectiveLoadForSet(
+  def: ExerciseDef | undefined,
+  set: { weightKg: number; extraLoadKg?: number | null; assistanceKg?: number | null },
+  userBodyWeightKg?: number | null
+): number {
+  const isBodyweight = def?.category === 'Bodyweight';
+  if (!isBodyweight) return set.weightKg;
+
+  const result = calculateEffectiveLoad({
+    isBodyweight: true,
+    userBodyWeightKg: userBodyWeightKg ?? null,
+    bodyweightLoadFactor: def?.bodyweightProfile?.bodyweightLoadFactor ?? null,
+    enteredWeightKg: set.weightKg,
+    extraLoadKg: set.extraLoadKg ?? null,
+    assistanceKg: set.assistanceKg ?? null,
+    exerciseName: def ? (typeof def.name === 'string' ? def.name : def.name.en) : undefined,
+  });
+
+  return result.effectiveLoadKg;
+}
+
+export function getSessionVolume(session: WorkoutSession, allExercises: ExerciseDef[], userBodyWeightKg?: number | null) {
   return session.exercises.reduce((acc, ex) => {
     const def = allExercises.find(e => e.id === ex.exerciseId);
     if (def?.category.includes('Cardio')) return acc;
-    return acc + ex.loggedSets.filter(s => s.completed).reduce((s, ls) => s + ls.reps * ls.weightKg, 0);
+    return acc + ex.loggedSets.filter(s => s.completed).reduce((s, ls) => {
+      const load = getEffectiveLoadForSet(def, ls, userBodyWeightKg);
+      return s + ls.reps * load;
+    }, 0);
   }, 0);
 }
 
-export function getExVolume(ex: LoggedExercise) {
-  return ex.loggedSets.filter(s => s.completed).reduce((s, ls) => s + ls.reps * ls.weightKg, 0);
+export function getExVolume(ex: LoggedExercise, allExercises: ExerciseDef[], userBodyWeightKg?: number | null) {
+  const def = allExercises.find(e => e.id === ex.exerciseId);
+  return ex.loggedSets.filter(s => s.completed).reduce((s, ls) => {
+    const load = getEffectiveLoadForSet(def, ls, userBodyWeightKg);
+    return s + ls.reps * load;
+  }, 0);
+}
+
+export function getSessionReps(session: WorkoutSession, allExercises: ExerciseDef[]) {
+  return session.exercises.reduce((acc, ex) => {
+    const def = allExercises.find(e => e.id === ex.exerciseId);
+    if (def?.category.includes('Cardio')) return acc;
+    return acc + ex.loggedSets.filter(s => s.completed).reduce((s, ls) => s + ls.reps, 0);
+  }, 0);
+}
+
+export function getSessionKgPerRep(session: WorkoutSession, allExercises: ExerciseDef[], userBodyWeightKg?: number | null) {
+  const reps = getSessionReps(session, allExercises);
+  const vol = getSessionVolume(session, allExercises, userBodyWeightKg);
+  return reps > 0 ? vol / reps : 0;
 }
 
 export function getTrend(curr: number, prev: number): 'up' | 'down' | 'neutral' {
@@ -21,7 +64,7 @@ export function getTrend(curr: number, prev: number): 'up' | 'down' | 'neutral' 
   return 'neutral';
 }
 
-export function getVolumeAlerts(currentSession: WorkoutSession, history: WorkoutSession[], allExercises: ExerciseDef[], lang: 'en' | 'es') {
+export function getVolumeAlerts(currentSession: WorkoutSession, history: WorkoutSession[], allExercises: ExerciseDef[], lang: 'en' | 'es', userBodyWeightKg?: number | null) {
   const sameDayHistory = history
     .filter(s => s.dayId === currentSession.dayId)
     .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
@@ -30,14 +73,14 @@ export function getVolumeAlerts(currentSession: WorkoutSession, history: Workout
   const pastSessions = currIdx === -1 ? sameDayHistory : sameDayHistory.slice(currIdx + 1);
 
   const alerts: string[] = [];
-  const currVol = getSessionVolume(currentSession, allExercises);
+  const currVol = getSessionVolume(currentSession, allExercises, userBodyWeightKg);
 
   if (currVol === 0 || pastSessions.length === 0) return alerts;
 
   if (pastSessions.length >= 3) {
-    const v1 = getSessionVolume(pastSessions[0], allExercises);
-    const v2 = getSessionVolume(pastSessions[1], allExercises);
-    const v3 = getSessionVolume(pastSessions[2], allExercises);
+    const v1 = getSessionVolume(pastSessions[0], allExercises, userBodyWeightKg);
+    const v2 = getSessionVolume(pastSessions[1], allExercises, userBodyWeightKg);
+    const v3 = getSessionVolume(pastSessions[2], allExercises, userBodyWeightKg);
 
     const t1 = getTrend(currVol, v1);
     const t2 = getTrend(v1, v2);
@@ -60,8 +103,8 @@ export function getVolumeAlerts(currentSession: WorkoutSession, history: Workout
   if (lastTwoWeeks.length >= 3) {
     let alwaysNeutral = true;
     for (let i = 0; i < lastTwoWeeks.length - 1; i++) {
-      const vC = getSessionVolume(lastTwoWeeks[i], allExercises);
-      const vP = getSessionVolume(lastTwoWeeks[i + 1], allExercises);
+      const vC = getSessionVolume(lastTwoWeeks[i], allExercises, userBodyWeightKg);
+      const vP = getSessionVolume(lastTwoWeeks[i + 1], allExercises, userBodyWeightKg);
       if (getTrend(vC, vP) !== 'neutral') {
         alwaysNeutral = false;
         break;
@@ -80,7 +123,9 @@ export function getVolumeAlerts(currentSession: WorkoutSession, history: Workout
 export function calcEfficiencyScore(
   exercises: LoggedExercise[],
   history: WorkoutSession[],
-  dayId: string
+  dayId: string,
+  allExercises: ExerciseDef[],
+  userBodyWeightKg?: number | null
 ): number {
   let score = 0;
   let totalSets = 0;
@@ -104,10 +149,16 @@ export function calcEfficiencyScore(
       const prevEx = lastSession.exercises.find(e => e.exerciseId === ex.exerciseId);
       if (prevEx) {
         matchCount++;
-        const def = EXERCISE_DATABASE.find(e => e.id === ex.exerciseId);
+        const def = allExercises.find(e => e.id === ex.exerciseId);
         const isCardio = def?.category.includes('Cardio');
-        const prevVolume = prevEx.loggedSets.filter(s => s.completed).reduce((s, ls) => s + (isCardio ? ls.reps : ls.reps * ls.weightKg), 0);
-        const currVolume = ex.loggedSets.filter(s => s.completed).reduce((s, ls) => s + (isCardio ? ls.reps : ls.reps * ls.weightKg), 0);
+        const prevVolume = prevEx.loggedSets.filter(s => s.completed).reduce((s, ls) => {
+          const load = getEffectiveLoadForSet(def, ls, userBodyWeightKg);
+          return s + (isCardio ? ls.reps : ls.reps * load);
+        }, 0);
+        const currVolume = ex.loggedSets.filter(s => s.completed).reduce((s, ls) => {
+          const load = getEffectiveLoadForSet(def, ls, userBodyWeightKg);
+          return s + (isCardio ? ls.reps : ls.reps * load);
+        }, 0);
         if (currVolume > prevVolume) progressCount++;
       }
     });
@@ -126,7 +177,7 @@ export function calcEfficiencyScore(
 
 export type PRType = 'weight' | 'reps' | 'volume' | 'km' | 'speed';
 
-export function checkPRs(session: WorkoutSession, history: WorkoutSession[], allExercises: ExerciseDef[]) {
+export function checkPRs(session: WorkoutSession, history: WorkoutSession[], allExercises: ExerciseDef[], userBodyWeightKg?: number | null) {
   const prs: Record<string, PRType[]> = {};
 
   session.exercises.forEach(ex => {
@@ -138,8 +189,11 @@ export function checkPRs(session: WorkoutSession, history: WorkoutSession[], all
 
     const types = new Set<PRType>();
 
-    const currentMaxWeight = Math.max(...currentSets.map(s => s.weightKg), 0);
-    const currentTotalVolume = currentSets.reduce((acc, s) => acc + (s.reps * s.weightKg), 0);
+    const currentMaxWeight = Math.max(...currentSets.map(s => getEffectiveLoadForSet(def, s, userBodyWeightKg)), 0);
+    const currentTotalVolume = currentSets.reduce((acc, s) => {
+      const load = getEffectiveLoadForSet(def, s, userBodyWeightKg);
+      return acc + (s.reps * load);
+    }, 0);
 
     if (isCardio) {
       let maxKm = 0;
@@ -184,8 +238,11 @@ export function checkPRs(session: WorkoutSession, history: WorkoutSession[], all
           const prevSets = prevEx.loggedSets.filter(s => s.completed);
           if (prevSets.length === 0) return;
 
-          const pMaxW = Math.max(...prevSets.map(s => s.weightKg), 0);
-          const pVol = prevSets.reduce((acc, s) => acc + (s.reps * s.weightKg), 0);
+          const pMaxW = Math.max(...prevSets.map(s => getEffectiveLoadForSet(def, s, userBodyWeightKg)), 0);
+          const pVol = prevSets.reduce((acc, s) => {
+            const load = getEffectiveLoadForSet(def, s, userBodyWeightKg);
+            return acc + (s.reps * load);
+          }, 0);
           const pMaxR = Math.max(...prevSets.map(s => s.reps), 0);
 
           if (pMaxW > historicalMax) historicalMax = pMaxW;
@@ -225,9 +282,8 @@ export function checkPRs(session: WorkoutSession, history: WorkoutSession[], all
       }
     }
 
-    if (types.size > 0) {
-      prs[ex.exerciseId] = Array.from(types);
-    }
+    if (types.size > 0) prs[ex.exerciseId] = Array.from(types);
   });
+
   return prs;
 }

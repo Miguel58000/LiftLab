@@ -4,7 +4,8 @@ import { useStore, WorkoutDay, LoggedExercise, LoggedSet, WorkoutSession, UserPr
 import { formatWeight, formatDistance, formatSpeed, getWeightInUnit, getDistanceInUnit, convertWeightInputToKg, convertDistanceInputToKm } from "@/lib/units";
 import { EXERCISE_DATABASE, getExerciseName, MuscleGroup, ExerciseDef, GripType } from "@/lib/exercises";
 import { translations } from "@/lib/i18n";
-import { getSessionVolume, getExVolume, getTrend, getVolumeAlerts, calcEfficiencyScore, PRType, checkPRs } from "@/lib/workout-logic";
+import { getSessionVolume, getExVolume, getSessionReps, getSessionKgPerRep, getTrend, getVolumeAlerts, calcEfficiencyScore, PRType, checkPRs } from "@/lib/workout-logic";
+import { BODYWEIGHT_EXERCISES, matchBodyweightExerciseByName } from "@/lib/bodyweight";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,7 +22,7 @@ import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 const MUSCLE_NAMES_ES: Partial<Record<MuscleGroup, string>> = {
   Chest: "Pecho", "Upper Chest": "Pecho Superior", Lats: "Dorsales",
   "Upper Back": "Espalda Alta", "Lower Back": "Lumbar",
-  Traps: "Trapecio", "Serratus": "Serrato",
+  Traps: "Trapecio", "Serratus": "Serrato", Neck: "Cuello",
   "Front Delts": "Deltoides Anterior", "Lateral Delts": "Deltoides Lateral",
   "Rear Delts": "Deltoides Posterior", Biceps: "Bíceps", Triceps: "Tríceps",
   Forearms: "Antebrazos", Quads: "Cuádriceps", Hamstrings: "Isquiosurales",
@@ -49,7 +50,7 @@ function TrendArrow({ trend }: { trend: 'up' | 'down' | 'neutral' }) {
 
 
 
-function HistoryCalendar({ history, onBack, language, customExercises }: { history: WorkoutSession[], onBack: () => void, language: 'en' | 'es', customExercises: ExerciseDef[] }) {
+function HistoryCalendar({ history, onBack, language, customExercises, bodyWeightKg }: { history: WorkoutSession[], onBack: () => void, language: 'en' | 'es', customExercises: ExerciseDef[], bodyWeightKg?: number | null }) {
   const { weightUnit, distanceUnit } = useStore();
   const speedUnit = distanceUnit === 'mi' ? 'mi/h' : 'km/h';
   const t = translations[language];
@@ -78,7 +79,7 @@ function HistoryCalendar({ history, onBack, language, customExercises }: { histo
     const sameDay = history
       .filter(s => s.dayId === session.dayId && new Date(s.date).getTime() < new Date(session.date).getTime())
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-    return sameDay.length > 0 ? getSessionVolume(sameDay[0], [...EXERCISE_DATABASE, ...customExercises]) : 0;
+    return sameDay.length > 0 ? getSessionVolume(sameDay[0], [...EXERCISE_DATABASE, ...customExercises], bodyWeightKg ?? null) : 0;
   };
 
   const getPrevExVolume = (session: WorkoutSession, exId: string) => {
@@ -87,20 +88,20 @@ function HistoryCalendar({ history, onBack, language, customExercises }: { histo
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
     if (sameDay.length === 0) return 0;
     const prevEx = sameDay[0].exercises.find(e => e.exerciseId === exId);
-    return prevEx ? getExVolume(prevEx) : 0;
+    return prevEx ? getExVolume(prevEx, [...EXERCISE_DATABASE, ...customExercises], bodyWeightKg ?? null) : 0;
   };
 
   const sessionPRs = useMemo(() => {
     if (!selectedSession) return { count: 0, types: [] as PRType[] };
-    const data = checkPRs(selectedSession, history, [...EXERCISE_DATABASE, ...customExercises]);
+    const data = checkPRs(selectedSession, history, [...EXERCISE_DATABASE, ...customExercises], bodyWeightKg ?? null);
     const allTypes = Object.values(data).flat();
     return {
       count: allTypes.length,
       types: Array.from(new Set(allTypes))
     };
-  }, [selectedSession, history, customExercises]);
+  }, [selectedSession, history, customExercises, bodyWeightKg]);
 
-  const sessionAlerts = selectedSession ? getVolumeAlerts(selectedSession, history, [...EXERCISE_DATABASE, ...customExercises], language) : [];
+    const sessionAlerts = selectedSession ? getVolumeAlerts(selectedSession, history, [...EXERCISE_DATABASE, ...customExercises], language, bodyWeightKg ?? null) : [];
 
   return (
     <div className="container mx-auto px-4 py-8 max-w-2xl">
@@ -143,8 +144,8 @@ function HistoryCalendar({ history, onBack, language, customExercises }: { histo
                 <div className="flex items-center gap-2 mt-1">
                   <p className="text-xs text-zinc-500">{new Date(selectedSession.date).toLocaleDateString()} · {Math.round(selectedSession.durationSecs / 60)}m</p>
                   <div className="flex items-center gap-1 ml-1 px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-[10px] font-bold text-zinc-600 dark:text-zinc-400">
-                    {formatWeight(getSessionVolume(selectedSession, [...EXERCISE_DATABASE, ...customExercises]), weightUnit)}
-                    <TrendArrow trend={getTrend(getSessionVolume(selectedSession, [...EXERCISE_DATABASE, ...customExercises]), getPrevSessionVolume(selectedSession))} />
+                    {formatWeight(getSessionVolume(selectedSession, [...EXERCISE_DATABASE, ...customExercises], bodyWeightKg ?? null), weightUnit)}
+                    <TrendArrow trend={getTrend(getSessionVolume(selectedSession, [...EXERCISE_DATABASE, ...customExercises], bodyWeightKg ?? null), getPrevSessionVolume(selectedSession))} />
                   </div>
                 </div>
               </div>
@@ -788,13 +789,14 @@ function InlineExerciseProgress({ exId, history, language }: { exId: string, his
   );
 }
 
-function ActiveWorkout({ day, onFinish, onCancel, onPause }: { day: WorkoutDay; onFinish: (exercises: LoggedExercise[], durationSecs: number) => void; onCancel: () => void; onPause: () => void }) {
+function ActiveWorkout({ day, onFinish, onCancel, onPause, bodyWeightKg }: { day: WorkoutDay; onFinish: (exercises: LoggedExercise[], durationSecs: number) => void; onCancel: () => void; onPause: () => void; bodyWeightKg?: number | null }) {
   const customExercises = useStore(s => s.customExercises);
   const language = useStore(s => s.language) as "en" | "es";
   const workoutHistory = useStore(s => s.workoutHistory);
   const t = translations[language];
   const allExercises = useMemo(() => [...EXERCISE_DATABASE, ...customExercises], [customExercises]);
   const updateExercisesByExerciseId = useStore(s => s.updateExercisesByExerciseId);
+  const updateCustomExerciseDef = useStore(s => s.updateCustomExerciseDef);
   const activeSession = useStore(s => s.activeSession);
   const setActiveSession = useStore(s => s.setActiveSession);
   const { weightUnit, distanceUnit } = useStore();
@@ -957,7 +959,9 @@ function ActiveWorkout({ day, onFinish, onCancel, onPause }: { day: WorkoutDay; 
             weightKg: weightToUse,
             completed: false,
             isWarmup: lastSet ? lastSet.isWarmup : false,
-            side: weakerSide
+            side: weakerSide,
+            extraLoadKg: lastSet?.extraLoadKg ?? 0,
+            assistanceKg: lastSet?.assistanceKg ?? 0,
           };
         })
       } as LoggedExercise;
@@ -991,7 +995,9 @@ function ActiveWorkout({ day, onFinish, onCancel, onPause }: { day: WorkoutDay; 
         weightKg: isC ? 1800 : (routineEx?.isUnilateral && routineEx.testState === 'done' && routineEx.weakerWeightKg != null) ? routineEx.weakerWeightKg : 0,
         completed: false,
         isWarmup: false,
-        side: weakerSide
+        side: weakerSide,
+        extraLoadKg: 0,
+        assistanceKg: 0,
       }))
     };
     setExercises([...exercises, newEx]);
@@ -1276,7 +1282,7 @@ function ActiveWorkout({ day, onFinish, onCancel, onPause }: { day: WorkoutDay; 
       setActiveRestRoutineExId(null);
       setRestTargetSecs(0);
     }
-  }, [exercises, checkSetPR, allExercises, language, thresholds, updateExercisesByExerciseId, customExercises, speedUnit, day.exercises]);
+  }, [exercises, checkSetPR, allExercises, language, thresholds, updateExercisesByExerciseId, customExercises, speedUnit, day.id, day.exercises, updateExerciseInDay]);
 
   const getWarmupValidation = (exIdx: number, setIdx: number) => {
     const ex = exercises[exIdx];
@@ -1320,7 +1326,7 @@ function ActiveWorkout({ day, onFinish, onCancel, onPause }: { day: WorkoutDay; 
     return null;
   };
 
-  const handleManualInput = (exIdx: number, setIdx: number, field: 'reps' | 'weightKg', val: string, wUnit: 'kg' | 'lbs', dUnit: 'km' | 'mi') => {
+  const handleManualInput = (exIdx: number, setIdx: number, field: 'reps' | 'weightKg' | 'extraLoadKg' | 'assistanceKg', val: string, wUnit: 'kg' | 'lbs', dUnit: 'km' | 'mi') => {
     const key = `${exIdx}-${setIdx}-${field}`;
     const def = allExercises.find(e => e.id === exercises[exIdx].exerciseId);
     const isCardio = def?.category.includes('Cardio');
@@ -1335,7 +1341,7 @@ function ActiveWorkout({ day, onFinish, onCancel, onPause }: { day: WorkoutDay; 
       return;
     }
 
-    const allowsDecimals = field === 'weightKg' || field === 'reps';
+    const allowsDecimals = field === 'weightKg' || field === 'reps' || field === 'extraLoadKg' || field === 'assistanceKg';
     const sanitized = allowsDecimals ? val.replace(/[^0-9.,]/g, '') : val.replace(/[^0-9]/g, '');
 
     let normalized = sanitized.replace(/,/g, '.');
@@ -1353,6 +1359,8 @@ function ActiveWorkout({ day, onFinish, onCancel, onPause }: { day: WorkoutDay; 
           num = convertWeightInputToKg(num, wUnit);
         } else if (field === 'reps' && isCardio) {
           num = convertDistanceInputToKm(num, dUnit);
+        } else if ((field === 'extraLoadKg' || field === 'assistanceKg')) {
+          num = convertWeightInputToKg(num, wUnit);
         }
         updateSet(exIdx, setIdx, field, num);
       }
@@ -1366,8 +1374,8 @@ function ActiveWorkout({ day, onFinish, onCancel, onPause }: { day: WorkoutDay; 
   const progress = totalSets > 0 ? (completedSets / totalSets) * 100 : 0;
 
   const liveScore = useMemo(() =>
-    calcEfficiencyScore(exercises, workoutHistory, day.id),
-    [exercises, workoutHistory, day.id]);
+    calcEfficiencyScore(exercises, workoutHistory, day.id, allExercises, bodyWeightKg ?? null),
+    [exercises, workoutHistory, day.id, allExercises, bodyWeightKg]);
 
   return (
     <div className="flex flex-col min-h-screen">
@@ -1491,11 +1499,12 @@ function ActiveWorkout({ day, onFinish, onCancel, onPause }: { day: WorkoutDay; 
 
       <div className="container mx-auto px-2 sm:px-4 py-6 max-w-3xl flex-1 space-y-4">
          {exercises.map((ex, exIdx) => {
-           const def = allExercises.find(e => e.id === ex.exerciseId);
-           const routineEx = day.exercises.find(e => e.exerciseId === ex.exerciseId);
-           const allDone = ex.loggedSets.every(s => s.completed);
-           const isCardio = def?.category.includes('Cardio');
-          return (
+            const def = allExercises.find(e => e.id === ex.exerciseId);
+            const routineEx = day.exercises.find(e => e.exerciseId === ex.exerciseId);
+            const allDone = ex.loggedSets.every(s => s.completed);
+            const isCardio = def?.category.includes('Cardio');
+            const isBodyweightEx = (def?.category === 'Bodyweight') || (def?.bodyweightProfile?.isBodyweight === true);
+           return (
             <Card key={ex.exerciseId + exIdx} className={`bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 transition-all ${allDone ? 'border-emerald-500/50 dark:border-emerald-500/30' : ''}`}>
               <CardHeader className="pb-2 pt-4 px-2 sm:px-6">
                 <div className="flex items-center justify-between">
@@ -1567,7 +1576,7 @@ function ActiveWorkout({ day, onFinish, onCancel, onPause }: { day: WorkoutDay; 
                            );
                          })()}
                        </CardTitle>
-                    <p className="text-sm text-zinc-500 mt-0.5">{def ? getMuscleLabel(def.primaryMuscle, language) : ''} · {def?.grip ?? ''}</p>
+                     <p className="text-sm text-zinc-500 mt-0.5">{def ? getMuscleLabel(def.primaryMuscle, language) : ''}{def?.grip ? ` · ${t[`grip_${def.grip}` as keyof typeof t]}` : ''}</p>
                     {(() => {
                       if (!routineEx?.isUnilateral) return null;
                       return (
@@ -1669,28 +1678,75 @@ function ActiveWorkout({ day, onFinish, onCancel, onPause }: { day: WorkoutDay; 
                       </Button>
                     </div>
 
-                    {def?.id.startsWith('custom_') && (
-                      <Dialog>
-                        <DialogTrigger render={
-                          <Button variant="ghost" size="icon" className="h-8 w-8 text-zinc-400 hover:text-blue-500">
-                            <Pencil className="w-4 h-4" />
-                          </Button>
-                        } />
-                        <DialogContent className="bg-white dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800">
-                          <DialogHeader>
-                            <DialogTitle>{language === 'es' ? 'Editar Ejercicio' : 'Edit Exercise'}</DialogTitle>
-                          </DialogHeader>
-                          <div className="py-4">
-                            <Label>{language === 'es' ? 'Nombre del Ejercicio' : 'Exercise Name'}</Label>
-                            <Input
-                              defaultValue={getExerciseName(def, language)}
-                              onChange={(e) => updateExercisesByExerciseId(def.id, { customName: e.target.value })}
-                              className="mt-2"
-                            />
-                          </div>
-                        </DialogContent>
-                      </Dialog>
-                    )}
+                     {def?.id.startsWith('custom_') && (
+                       <Dialog>
+                         <DialogTrigger render={
+                           <Button variant="ghost" size="icon" className="h-8 w-8 text-zinc-400 hover:text-blue-500">
+                             <Pencil className="w-4 h-4" />
+                           </Button>
+                         } />
+                         <DialogContent className="bg-white dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800">
+                           <DialogHeader>
+                             <DialogTitle>{language === 'es' ? 'Editar Ejercicio' : 'Edit Exercise'}</DialogTitle>
+                           </DialogHeader>
+                           <div className="py-4 space-y-4">
+                             <div>
+                               <Label>{language === 'es' ? 'Nombre del Ejercicio' : 'Exercise Name'}</Label>
+                               <Input
+                                 defaultValue={getExerciseName(def, language)}
+                                 onChange={(e) => updateExercisesByExerciseId(def.id, { customName: e.target.value })}
+                                 className="mt-2"
+                               />
+                             </div>
+                             <div className="flex items-center justify-between">
+                               <Label>{t.bw_is_bodyweight}</Label>
+                               <button
+                                 type="button"
+                                 onClick={() => {
+                                   const current = def?.bodyweightProfile?.isBodyweight;
+                                   if (current) {
+                                     updateCustomExerciseDef(def.id, { bodyweightProfile: { isBodyweight: false, bodyweightCanonicalKey: null, bodyweightLoadFactor: null, allowsExternalLoad: false, allowsAssistance: false, bodyweightMatchConfidence: null } });
+                                   } else {
+                                     updateCustomExerciseDef(def.id, { bodyweightProfile: { isBodyweight: true, bodyweightCanonicalKey: null, bodyweightLoadFactor: 0.64, allowsExternalLoad: true, allowsAssistance: true, bodyweightMatchConfidence: null } });
+                                   }
+                                 }}
+                                 className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${def?.bodyweightProfile?.isBodyweight ? 'bg-emerald-500 text-white border-emerald-500' : 'bg-white dark:bg-zinc-950 text-zinc-500 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800'}`}
+                               >
+                                 {def?.bodyweightProfile?.isBodyweight ? (language === 'es' ? 'Sí' : 'Yes') : (language === 'es' ? 'No' : 'No')}
+                               </button>
+                             </div>
+                             {def?.bodyweightProfile?.isBodyweight && (
+                               <div>
+                                 <Label>{language === 'es' ? 'Tipo de ejercicio base' : 'Base exercise type'}</Label>
+                                 <select
+                                   className="flex h-10 w-full rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-3 py-2 text-sm mt-2"
+                                   value={def?.bodyweightProfile?.bodyweightCanonicalKey || ''}
+                                   onChange={(e) => {
+                                     const key = e.target.value;
+                                     const profile = BODYWEIGHT_EXERCISES.find(b => b.key === key);
+                                     updateCustomExerciseDef(def.id, {
+                                       bodyweightProfile: {
+                                         isBodyweight: true,
+                                         bodyweightCanonicalKey: key || null,
+                                         bodyweightLoadFactor: profile?.loadFactor ?? 0.64,
+                                         allowsExternalLoad: profile?.allowsExternalLoad ?? true,
+                                         allowsAssistance: profile?.allowsAssistance ?? true,
+                                         bodyweightMatchConfidence: key ? 1 : null,
+                                       }
+                                     });
+                                   }}
+                                 >
+                                   <option value="">{language === 'es' ? 'Seleccionar...' : 'Select...'}</option>
+                                   {BODYWEIGHT_EXERCISES.map(bw => (
+                                     <option key={bw.key} value={bw.key}>{getExerciseName({ name: bw.displayName } as ExerciseDef, language)} ({bw.loadFactor})</option>
+                                   ))}
+                                 </select>
+                               </div>
+                             )}
+                           </div>
+                         </DialogContent>
+                       </Dialog>
+                     )}
                     <Button
                       variant="ghost"
                       size="icon"
@@ -1711,11 +1767,12 @@ function ActiveWorkout({ day, onFinish, onCancel, onPause }: { day: WorkoutDay; 
               )}
 
               <CardContent className="px-2 sm:px-6 pb-4">
-                <div className="grid grid-cols-[2rem_1.5rem_1fr_1fr_2rem_2rem] sm:grid-cols-[2.5rem_2rem_1fr_1fr_2.5rem_2.5rem] gap-1 sm:gap-2 mb-2 text-[10px] text-zinc-400 uppercase font-bold tracking-wider px-1">
+                <div className={`grid gap-1 sm:gap-2 mb-2 text-[10px] text-zinc-400 uppercase font-bold tracking-wider px-1 ${isBodyweightEx ? 'grid-cols-[2rem_1.5rem_1fr_1fr_1fr_1fr_2rem_2rem] sm:grid-cols-[2.5rem_2rem_1fr_1fr_1fr_1fr_2.5rem_2.5rem]' : 'grid-cols-[2rem_1.5rem_1fr_1fr_2rem_2rem] sm:grid-cols-[2.5rem_2rem_1fr_1fr_2.5rem_2.5rem]'}`}>
                   <span>#</span>
                   <span className="text-center">{language === 'es' ? 'APROX' : 'WARM'}</span>
                   <span className="text-center">{isCardio ? distanceUnit.toUpperCase() : t.build_reps}</span>
                   <span className="text-center">{isCardio ? (language === 'es' ? 'Tiempo' : 'Time') : t.tracker_weight}</span>
+                  {isBodyweightEx && (<><span className="text-center">{t.bw_extra_load}</span><span className="text-center">{t.bw_assistance}</span></>)}
                   <span></span>
                   <span></span>
                 </div>
@@ -1723,7 +1780,7 @@ function ActiveWorkout({ day, onFinish, onCancel, onPause }: { day: WorkoutDay; 
                   {ex.loggedSets.map((s, si) => {
                     const warmupWarning = getWarmupValidation(exIdx, si);
                     return (
-                      <div key={si} className={`grid grid-cols-[2rem_1.5rem_1fr_1fr_2rem_2rem] sm:grid-cols-[2.5rem_2rem_1fr_1fr_2.5rem_2.5rem] gap-1 sm:gap-2 items-center rounded-lg px-1 py-1 transition-colors relative ${s.completed ? 'bg-emerald-50 dark:bg-emerald-500/10' : 'bg-zinc-50 dark:bg-zinc-800/50'} ${s.isWarmup ? 'border-l-2 border-amber-500/50' : ''}`}>
+                      <div key={si} className={`grid gap-1 sm:gap-2 items-center rounded-lg px-1 py-1 transition-colors relative ${isBodyweightEx ? 'grid-cols-[2rem_1.5rem_1fr_1fr_1fr_1fr_2rem_2rem] sm:grid-cols-[2.5rem_2rem_1fr_1fr_1fr_1fr_2.5rem_2.5rem]' : 'grid-cols-[2rem_1.5rem_1fr_1fr_2rem_2rem] sm:grid-cols-[2.5rem_2rem_1fr_1fr_2.5rem_2.5rem]'} ${s.completed ? 'bg-emerald-50 dark:bg-emerald-500/10' : 'bg-zinc-50 dark:bg-zinc-800/50'} ${s.isWarmup ? 'border-l-2 border-amber-500/50' : ''}`}>
                         <div className="flex flex-col items-center">
                           <span className="text-sm font-medium text-zinc-500">{si + 1}</span>
                           {routineEx?.isUnilateral && s.side && (
@@ -1781,6 +1838,42 @@ function ActiveWorkout({ day, onFinish, onCancel, onPause }: { day: WorkoutDay; 
                             <Plus className="w-3 h-3" />
                           </button>
                         </div>
+                        {isBodyweightEx && def?.bodyweightProfile?.allowsExternalLoad && (
+                          <div className="flex items-center gap-0.5 sm:gap-1 justify-center">
+                            <button onClick={() => updateSet(exIdx, si, 'extraLoadKg', Math.max(0, (s.extraLoadKg ?? 0) - convertWeightInputToKg(2.5, weightUnit)))} className="w-5 h-5 sm:w-6 sm:h-6 rounded flex items-center justify-center text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors">
+                              <Minus className="w-3 h-3" />
+                            </button>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              value={inputStrings[`${exIdx}-${si}-extraLoadKg`] ?? ((s.extraLoadKg ?? 0) === 0 ? '' : getWeightInUnit(s.extraLoadKg ?? 0, weightUnit).toFixed(1).replace(/\.0$/, ''))}
+                              onChange={(e) => handleManualInput(exIdx, si, 'extraLoadKg', e.target.value, weightUnit, distanceUnit)}
+                              placeholder="+"
+                              className="w-8 sm:w-10 h-8 text-center text-[10px] font-bold bg-amber-50 dark:bg-amber-500/10 rounded-md text-amber-700 dark:text-amber-400 focus:outline-none focus:ring-1 focus:ring-amber-500/50 border-0"
+                            />
+                            <button onClick={() => updateSet(exIdx, si, 'extraLoadKg', (s.extraLoadKg ?? 0) + convertWeightInputToKg(2.5, weightUnit))} className="w-5 h-5 sm:w-6 sm:h-6 rounded flex items-center justify-center text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors">
+                              <Plus className="w-3 h-3" />
+                            </button>
+                          </div>
+                        )}
+                        {isBodyweightEx && def?.bodyweightProfile?.allowsAssistance && (
+                          <div className="flex items-center gap-0.5 sm:gap-1 justify-center">
+                            <button onClick={() => updateSet(exIdx, si, 'assistanceKg', Math.max(0, (s.assistanceKg ?? 0) - convertWeightInputToKg(2.5, weightUnit)))} className="w-5 h-5 sm:w-6 sm:h-6 rounded flex items-center justify-center text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors">
+                              <Minus className="w-3 h-3" />
+                            </button>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              value={inputStrings[`${exIdx}-${si}-assistanceKg`] ?? ((s.assistanceKg ?? 0) === 0 ? '' : getWeightInUnit(s.assistanceKg ?? 0, weightUnit).toFixed(1).replace(/\.0$/, ''))}
+                              onChange={(e) => handleManualInput(exIdx, si, 'assistanceKg', e.target.value, weightUnit, distanceUnit)}
+                              placeholder="-"
+                              className="w-8 sm:w-10 h-8 text-center text-[10px] font-bold bg-blue-50 dark:bg-blue-500/10 rounded-md text-blue-700 dark:text-blue-400 focus:outline-none focus:ring-1 focus:ring-blue-500/50 border-0"
+                            />
+                            <button onClick={() => updateSet(exIdx, si, 'assistanceKg', (s.assistanceKg ?? 0) + convertWeightInputToKg(2.5, weightUnit))} className="w-5 h-5 sm:w-6 sm:h-6 rounded flex items-center justify-center text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors">
+                              <Plus className="w-3 h-3" />
+                            </button>
+                          </div>
+                        )}
                         {/* Complete toggle */}
                         <button
                           onClick={() => updateSet(exIdx, si, 'completed', !s.completed)}
@@ -1864,7 +1957,7 @@ function ActiveWorkout({ day, onFinish, onCancel, onPause }: { day: WorkoutDay; 
                   <Label className="text-xs font-bold text-zinc-500 uppercase">{language === 'es' ? 'Nombre' : 'Name'}</Label>
                   <Input
                     value={newExName}
-                    onChange={e => setNewExName(e.target.value)}
+                    onChange={e => { setNewExName(e.target.value); if (e.target.value.length > 2) { const m = matchBodyweightExerciseByName(e.target.value); if (m.confidence >= 0.7) { setNewExCategory('Bodyweight'); } } }}
                     placeholder={language === 'es' ? 'Ej: Press Inclinado Máquina' : 'E.g: Incline Machine Press'}
                     className="bg-white dark:bg-zinc-900"
                   />
@@ -1980,7 +2073,9 @@ function ActiveWorkout({ day, onFinish, onCancel, onPause }: { day: WorkoutDay; 
                         reps: 10,
                         weightKg: 0,
                         completed: false,
-                        isWarmup: false
+                        isWarmup: false,
+                        extraLoadKg: 0,
+                        assistanceKg: 0,
                       }))
                     };
                     setExercises(prev => [...prev, newEx]);
@@ -2013,7 +2108,7 @@ function ActiveWorkout({ day, onFinish, onCancel, onPause }: { day: WorkoutDay; 
   );
 }
 
-function WorkoutSummary({ session, onDone }: { session: WorkoutSession; onDone: () => void }) {
+function WorkoutSummary({ session, onDone, bodyWeightKg }: { session: WorkoutSession; onDone: () => void; bodyWeightKg?: number | null }) {
   const language = useStore(s => s.language) as "en" | "es";
   const customExercises = useStore(s => s.customExercises);
   const { weightUnit, distanceUnit } = useStore();
@@ -2030,13 +2125,8 @@ function WorkoutSummary({ session, onDone }: { session: WorkoutSession; onDone: 
   const completedSets = session.exercises.reduce((acc, ex) => acc + ex.loggedSets.filter(s => s.completed).length, 0);
   const totalSets = session.exercises.reduce((acc, ex) => acc + ex.plannedSets, 0);
 
-  const totalStrengthReps = session.exercises.reduce((acc, ex) => {
-    const def = allExercises.find(e => e.id === ex.exerciseId);
-    if (def?.category.includes('Cardio')) return acc;
-    return acc + ex.loggedSets.filter(s => s.completed).reduce((s, ls) => s + ls.reps, 0)
-  }, 0);
-
-  const kgPerRep = totalStrengthReps > 0 ? (totalVolume / totalStrengthReps) : 0;
+  const totalStrengthReps = getSessionReps(session, allExercises);
+  const kgPerRep = getSessionKgPerRep(session, allExercises);
 
   const workoutHistory = useStore(s => s.workoutHistory);
   const prData = useMemo(() => checkPRs(session, workoutHistory, allExercises), [session, workoutHistory, allExercises]);
@@ -2149,7 +2239,8 @@ function WorkoutSummary({ session, onDone }: { session: WorkoutSession; onDone: 
           { label: t.tracker_summary_duration, value: formatTime(session.durationSecs), icon: <Clock className="w-4 h-4 text-blue-500" /> },
           { label: t.tracker_sets_done, value: `${completedSets}/${totalSets}`, icon: <CheckCircle2 className="w-4 h-4 text-emerald-500" /> },
           { label: t.tracker_volume, value: <div className="flex items-center gap-1 justify-center">{formatWeight(totalVolume, weightUnit)} <TrendArrow trend={sessionTrend} /></div>, icon: <Flame className="w-4 h-4 text-orange-500" /> },
-          { label: language === 'es' ? `${weightUnit}/Rep` : `${weightUnit}/Rep`, value: `${formatWeight(kgPerRep, weightUnit, false, 2)} ${weightUnit}`, icon: <Dumbbell className="w-4 h-4 text-purple-500" /> },
+          { label: t.tracker_total_reps, value: totalStrengthReps.toString(), icon: <Activity className="w-4 h-4 text-teal-500" /> },
+          { label: t.tracker_kg_per_rep, value: `${formatWeight(kgPerRep, weightUnit, false, 2)} ${weightUnit}`, icon: <Dumbbell className="w-4 h-4 text-purple-500" /> },
         ].map(stat => (
           <div key={stat.label} className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 text-center">
             <div className="flex justify-center mb-2">{stat.icon}</div>
@@ -2169,7 +2260,7 @@ function WorkoutSummary({ session, onDone }: { session: WorkoutSession; onDone: 
             const prTypes = prData[ex.exerciseId];
             const isCardio = def?.category.includes('Cardio');
             const prevEx = prevSession?.exercises.find(e => e.exerciseId === ex.exerciseId);
-            const exTrend = prevEx ? getTrend(vol, getExVolume(prevEx)) : 'neutral';
+            const exTrend = prevEx ? getTrend(vol, getExVolume(prevEx, allExercises, bodyWeightKg ?? null)) : 'neutral';
 
             if (isCardio) {
               const completedSets = ex.loggedSets.filter(s => s.completed);
@@ -2336,7 +2427,7 @@ export default function TrackerPage() {
 
   const handleFinish = (exercises: LoggedExercise[], durationSecs: number) => {
     if (!selectedDay) return;
-    const score = calcEfficiencyScore(exercises, workoutHistory, selectedDay.id);
+    const score = calcEfficiencyScore(exercises, workoutHistory, selectedDay.id, [...EXERCISE_DATABASE, ...customExercises], profile?.bodyWeightKg ?? null);
     setActiveSession(null); // Clear active session on finish
     const session: WorkoutSession = {
       id: Date.now().toString(),
@@ -2391,15 +2482,15 @@ export default function TrackerPage() {
   }
 
   if (phase === 'active' && selectedDay) {
-    return <ActiveWorkout day={selectedDay} onFinish={handleFinish} onCancel={handleCancel} onPause={handlePause} />;
+    return <ActiveWorkout day={selectedDay} onFinish={handleFinish} onCancel={handleCancel} onPause={handlePause} bodyWeightKg={profile?.bodyWeightKg ?? null} />;
   }
 
   if (phase === 'summary' && completedSession) {
-    return <WorkoutSummary session={completedSession} onDone={handleDone} />;
+    return <WorkoutSummary session={completedSession} onDone={handleDone} bodyWeightKg={profile?.bodyWeightKg ?? null} />;
   }
 
   if (phase === 'history') {
-    return <HistoryCalendar history={workoutHistory} language={language} customExercises={customExercises} onBack={() => setPhase('select')} />;
+    return <HistoryCalendar history={workoutHistory} language={language} customExercises={customExercises} onBack={() => setPhase('select')} bodyWeightKg={profile?.bodyWeightKg ?? null} />;
   }
 
   if (phase === 'progress') {
